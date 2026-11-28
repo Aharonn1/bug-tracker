@@ -54,6 +54,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
 
   const initials = user.fullName.split(' ').map((p) => p[0]).slice(0, 2).join('');
 
+  // סדר קבוע אחד לכל הכפתורים (גם הגלויים לכולם וגם הגלויים רק ל-SiteAdmin
+  // מעורבבים יחד באותה רשימה) - כך שהתצוגה ל-SiteAdmin תמיד תואמת בדיוק
+  // לסדר המבוקש, וגם משתמש רגיל רואה את תת-הקבוצה שלו (incidents,
+  // network-diagnostics, new-bug) באותו יחס-סדר ביניהם
+  const navItems: Array<{ view: DashboardView; label: string; adminOnly: boolean; badge?: React.ReactNode }> = [
+    { view: 'incidents', label: 'ניטור תקלות מערכת', adminOnly: false, badge: <NavCountBadge count={openIncidentsCount} /> },
+    { view: 'about', label: 'מה המערכת מזהה?', adminOnly: true },
+    { view: 'security', label: 'אבטחה ואמון', adminOnly: true },
+    { view: 'login-security', label: 'אבטחת כניסה', adminOnly: true, badge: <NavCountBadge count={blockedIpsCount} /> },
+    { view: 'network-diagnostics', label: 'בדיקת רשת', adminOnly: false },
+    { view: 'offices', label: 'סקירת משרדים', adminOnly: true, badge: <NavCountBadge count={officesOpenCount} /> },
+    { view: 'new-bug', label: '+ דיווח תקלה חדשה', adminOnly: false },
+    { view: 'azure-health', label: 'בריאות תשתית Azure', adminOnly: true },
+  ];
+
   return (
     <header style={{
       display: 'flex',
@@ -107,73 +122,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
       </div>
 
       <nav style={{ display: 'flex', gap: '8px', backgroundColor: colors.card, padding: '4px', borderRadius: '10px' }}>
-        <button
-          onClick={() => onViewChange('incidents')}
-          style={getNavBtnStyle('incidents')}
-        >
-          <span>ניטור תקלות מערכת</span>
-          <NavCountBadge count={openIncidentsCount} />
-        </button>
-
-        <button
-          onClick={() => onViewChange('new-bug')}
-          style={getNavBtnStyle('new-bug')}
-        >
-          <span>+ דיווח תקלה חדשה</span>
-        </button>
-
-        <button
-          onClick={() => onViewChange('network-diagnostics')}
-          style={getNavBtnStyle('network-diagnostics')}
-        >
-          <span>בדיקת רשת</span>
-        </button>
-
-        {/* ניטור תקלות, דיווח תקלה חדשה ובדיקת רשת - היחידים שגלויים למנהלי
-            משרד ולעובדים רגילים. כל השאר (מידע כללי, אבטחה, תשתית, סקירה
-            חוצת-לקוחות) זמינים רק ל-SiteAdmin - החלטה מפורשת, לא רק "אין להם צורך".
-            הסדר ביניהם לפי חשיבות למנכ"ל: תמונת-על עסקית (משרדים) ונקודות-מכירה
-            (אבטחה, יכולות המערכת) קודם */}
-        {user.role === UserRole.SiteAdmin && (
-          <>
+        {navItems
+          .filter((item) => !item.adminOnly || user.role === UserRole.SiteAdmin)
+          .map((item) => (
             <button
-              onClick={() => onViewChange('offices')}
-              style={getNavBtnStyle('offices')}
+              key={item.view}
+              onClick={() => onViewChange(item.view)}
+              style={getNavBtnStyle(item.view)}
             >
-              <span>סקירת משרדים</span>
-              <NavCountBadge count={officesOpenCount} />
+              <span>{item.label}</span>
+              {item.badge}
             </button>
-
-            <button
-              onClick={() => onViewChange('security')}
-              style={getNavBtnStyle('security')}
-            >
-              <span>אבטחה ואמון</span>
-            </button>
-
-            <button
-              onClick={() => onViewChange('about')}
-              style={getNavBtnStyle('about')}
-            >
-              <span>מה המערכת מזהה?</span>
-            </button>
-
-            <button
-              onClick={() => onViewChange('login-security')}
-              style={getNavBtnStyle('login-security')}
-            >
-              <span>אבטחת כניסה</span>
-              <NavCountBadge count={blockedIpsCount} />
-            </button>
-
-            <button
-              onClick={() => onViewChange('azure-health')}
-              style={getNavBtnStyle('azure-health')}
-            >
-              <span>בריאות תשתית Azure</span>
-            </button>
-          </>
-        )}
+          ))}
       </nav>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
