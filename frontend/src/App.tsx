@@ -150,8 +150,6 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
     loading,
     fetching,
     error,
-    filterSubsystem,
-    setFilterSubsystem,
     unresolvedOnly,
     setUnresolvedOnly,
     resolveIncident,
@@ -214,8 +212,6 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
             loading={loading}
             fetching={fetching}
             error={error}
-            filterSubsystem={filterSubsystem}
-            setFilterSubsystem={setFilterSubsystem}
             unresolvedOnly={unresolvedOnly}
             setUnresolvedOnly={setUnresolvedOnly}
             resolveIncident={resolveIncident}

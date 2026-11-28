@@ -27,8 +27,6 @@ interface IncidentsPageProps {
   loading: boolean;
   fetching: boolean;
   error: string | null;
-  filterSubsystem: string;
-  setFilterSubsystem: (value: string) => void;
   unresolvedOnly: boolean;
   setUnresolvedOnly: (value: boolean) => void;
   resolveIncident: (id: number, resolutionNotes?: string) => void;
@@ -44,8 +42,6 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
   loading,
   fetching,
   error,
-  filterSubsystem,
-  setFilterSubsystem,
   unresolvedOnly,
   setUnresolvedOnly,
   resolveIncident,
@@ -112,18 +108,6 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
         subtitle="מעקב חריגות ותקלות במערכת"
         actions={
           <>
-            <select
-              aria-label="סינון לפי מערכת"
-              value={filterSubsystem}
-              onChange={(e) => setFilterSubsystem(e.target.value)}
-              style={selectStyle}
-            >
-              <option value="">כל המערכות</option>
-              <option value="NetHaMishpat">נט המשפט</option>
-              <option value="EcaGov">רשות האכיפה והגבייה</option>
-              <option value="DocumentEngine">מנוע חתימה ומסמכים</option>
-            </select>
-
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: colors.textSecondary, cursor: 'pointer' }}>
               <input
                 type="checkbox"

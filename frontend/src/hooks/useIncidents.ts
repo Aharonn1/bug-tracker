@@ -8,23 +8,17 @@ const PAGE_SIZE = 50;
 
 export const useIncidents = () => {
   const [page, setPage] = useState(1);
-  const [filterSubsystem, setFilterSubsystemState] = useState<string>('');
   const [unresolvedOnly, setUnresolvedOnlyState] = useState<boolean>(false);
   const queryClient = useQueryClient();
 
   // שינוי פילטר תמיד חוזר לעמוד 1 - אחרת אפשר "להישאר" בעמוד 5 של פילטר
   // קודם שבפילטר החדש כבר לא קיים בכלל
-  const setFilterSubsystem = (value: string) => {
-    setFilterSubsystemState(value);
-    setPage(1);
-  };
-
   const setUnresolvedOnly = (value: boolean) => {
     setUnresolvedOnlyState(value);
     setPage(1);
   };
 
-  const queryKey = ['incidents', unresolvedOnly, filterSubsystem, page] as const;
+  const queryKey = ['incidents', unresolvedOnly, page] as const;
 
   // placeholderData: keepPreviousData - במעבר עמוד/פילטר, הטבלה ממשיכה
   // להציג את הנתונים הישנים עד שהחדשים מגיעים, במקום להבזיק למסך טעינה
@@ -33,7 +27,7 @@ export const useIncidents = () => {
   // בזמן הבאת העמוד הבא, בלי לנקות את הטבלה הקיימת
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey,
-    queryFn: () => incidentService.getAll(unresolvedOnly, filterSubsystem || undefined, page, PAGE_SIZE),
+    queryFn: () => incidentService.getAll(unresolvedOnly, undefined, page, PAGE_SIZE),
     placeholderData: keepPreviousData,
   });
 
@@ -77,8 +71,6 @@ export const useIncidents = () => {
     loading: isLoading,
     fetching: isFetching,
     error: error ? 'כשל בתקשורת מול שרת ה-API' : null,
-    filterSubsystem,
-    setFilterSubsystem,
     unresolvedOnly,
     setUnresolvedOnly,
     reload: refetch,
