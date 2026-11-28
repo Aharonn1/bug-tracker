@@ -28,20 +28,6 @@ export const MONITORING_CAPABILITIES: MonitoringCapability[] = [
     ],
   },
   {
-    id: 'client-unhandled-error',
-    icon: '⚡',
-    title: 'שגיאת JavaScript גלובלית',
-    summary: 'שגיאות שקורות מחוץ לתצוגה של React - בתוך event handler, setTimeout וכו׳',
-    errorCode: 'CLIENT_UNHANDLED_ERROR',
-    howItWorks: 'מאזין ל-window.onerror הגלובלי של הדפדפן - תופס גם שגיאות שה-ErrorBoundary לא רואה בכלל כי הן לא קורות בזמן רינדור.',
-    whereToSeeIt: 'טבלת התקריות, קוד CLIENT_UNHANDLED_ERROR.',
-    qa: [
-      { q: 'למה צריך מנגנון נפרד אם כבר יש תפיסת-קריסות?', a: 'כי שגיאות מחוץ לתצוגה (למשל בתוך setTimeout) לא עוברות דרך React בכלל - צריך להאזין ישירות לאירוע הגלובלי של הדפדפן כדי לתפוס אותן.' },
-      { q: 'זה מכסה גם קוד של ספריות חיצוניות?', a: 'כן - המנגנון מאזין ברמת הדפדפן, אז הוא תופס כל שגיאה גלובלית, לא רק מהקוד שלנו.' },
-      { q: 'המשתמש בכלל יודע שזה קרה?', a: 'תלוי - אם זה לא שבר לו משהו שהוא רואה, הוא אולי לא ישים לב, אבל אנחנו כן נדע כי זה מדווח אוטומטית.' },
-    ],
-  },
-  {
     id: 'client-unhandled-rejection',
     icon: '🔌',
     title: 'Promise שנכשל בלי טיפול',
