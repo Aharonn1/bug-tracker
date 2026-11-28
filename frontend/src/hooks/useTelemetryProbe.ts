@@ -7,9 +7,12 @@ import { reportHandledApiFailure } from '../utils/errorReporting';
 // /health ולא /api/Bugs בכוונה - זה endpoint קליל וללא אימות, בדיוק בשביל
 // מדידת latency טהורה. פינג ל-endpoint עסקי כבד (עם אימות ושאילתת DB מלאה)
 // גרם בעבר ל"לולאה עצמית": 15 בקשות כבדות ומקבילות מנפחות את זמן התגובה,
-// שגורם לזיהוי שגוי של "רשת איטית", שיוצר תקרית - בכל טעינת דף מחדש
+// שגורם לזיהוי שגוי של "רשת איטית", שיוצר תקרית - בכל טעינת דף מחדש.
+// PING_ATTEMPTS חזר להיות 15 בכוונה - זה בטוח כי זה עדיין רץ ברצף (לא
+// במקביל, ראו measureConnectivity למטה) מול ה-endpoint הקל הזה, לא מול
+// העסקי הכבד - שני התיקונים ההם לא תלויים במספר הניסיונות עצמו
 const LATENCY_PING_URL = `${API_BASE_URL}/health`;
-const PING_ATTEMPTS = 5;
+const PING_ATTEMPTS = 15;
 const PING_TIMEOUT_MS = 4000;
 
 // אותו URL בדיוק ש-Chrome עצמו משתמש בו פנימית כדי לבדוק "האם יש בכלל
