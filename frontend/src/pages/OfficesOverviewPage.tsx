@@ -8,7 +8,7 @@ import { colors, radius, severityPalette, shadow, spacing } from '../styles/them
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { InfoButton } from '../components/ui/InfoButton';
 import { MetricInfoModal } from '../components/ui/MetricInfoModal';
-import { TENANT_DISPLAY_NAMES } from '../constants/tenantDisplayNames';
+import { TENANT_DISPLAY_NAMES, getEmployeeReporters } from '../constants/tenantDisplayNames';
 
 // הסבר "מה קורה מאחורי הקלעים" - זהה לכל כרטיס משרד, כי זה אותו מנגנון
 // בדיוק שרץ עבור כולם, רק עם נתונים שונים
@@ -51,9 +51,10 @@ function buildOfficeGroups(users: UserSummary[], incidents: SystemIncident[]): O
     // תקריות שדווחו רק ע"י ה-SiteAdmin (או בלי מדווח מזוהה בכלל) לא נחשבות
     // "פעילות המשרד" - אותו שיקול שכבר חל על התצוגה של מנהל/ת המשרד עצמה
     // (IncidentsController.excludeSiteAdminOnlyIncidents), מוחל כאן גם כש-
-    // SiteAdmin עצמו מסתכל על משרד ספציפי מתוך "סקירת משרדים"
+    // SiteAdmin עצמו מסתכל על משרד ספציפי מתוך "סקירת משרדים" - חוץ
+    // מ"המשרד הראשי" עצמו, שהוא בפועל חשבונו האישי (getEmployeeReporters)
     const tenantIncidents = incidents.filter(
-      (i) => i.tenantId === tenantId && i.reportedByUsers.some((r) => r.role !== UserRole.SiteAdmin)
+      (i) => i.tenantId === tenantId && getEmployeeReporters(i.tenantId, i.reportedByUsers).length > 0
     );
     const severityCounts: Record<number, number> = {};
     for (const inc of tenantIncidents) {
@@ -230,7 +231,7 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
                   {office.incidents.map((incident, idx) => {
                     const severity = SEVERITY_LABELS[incident.severity] ?? SEVERITY_LABELS[2];
                     const palette = severityPalette[severity.key];
-                    const employeeReporters = incident.reportedByUsers.filter((r) => r.role !== UserRole.SiteAdmin);
+                    const employeeReporters = getEmployeeReporters(incident.tenantId, incident.reportedByUsers);
                     return (
                       <tr
                         key={incident.incidentId}

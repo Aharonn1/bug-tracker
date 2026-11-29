@@ -1,7 +1,7 @@
 import React from 'react';
 import type { SystemIncident } from '../types/bug.types';
-import { UserRole } from '../types/auth.types';
 import { isSiteAdminEmail } from '../constants/siteAdmin';
+import { getEmployeeReporters } from '../constants/tenantDisplayNames';
 import { GITHUB_REPO_URL } from '../config';
 
 interface Props {
@@ -28,8 +28,9 @@ export const IncidentDetailsModal: React.FC<Props> = ({ incident, onClose }) => 
   // זה לא עובר דרך reportedByUsers (מחולץ ישירות מה-payload הגולמי), אז
   // סינון ה-SiteAdmin חייב לקרות גם כאן בנפרד - אותו שיקול כמו בטבלה
   const attemptedEmail = isSiteAdminEmail(rawAttemptedEmail) ? null : rawAttemptedEmail;
-  // SiteAdmin לא נחשב "עובד שנתקל בתקלה" - אותו שיקול כמו בטבלה ובפילוח לפי משתמש
-  const employeeReporters = incident.reportedByUsers.filter((r) => r.role !== UserRole.SiteAdmin);
+  // SiteAdmin לא נחשב "עובד שנתקל בתקלה" - אותו שיקול כמו בטבלה ובפילוח לפי
+  // משתמש, חוץ מ"המשרד הראשי" עצמו (getEmployeeReporters)
+  const employeeReporters = getEmployeeReporters(incident.tenantId, incident.reportedByUsers);
 
   return (
     <div

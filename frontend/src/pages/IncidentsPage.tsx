@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { IncidentSeverity, type SystemIncident } from '../types/bug.types';
-import { UserRole } from '../types/auth.types';
 import { colors, radius } from '../styles/theme';
+import { getEmployeeReporters } from '../constants/tenantDisplayNames';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { OpsSummaryPanel } from '../components/OpsSummaryPanel';
 import { UserActivitySummary } from '../components/UserActivitySummary';
@@ -53,11 +53,12 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
 
   // תצוגת "פעילות עובדים" מיועדת למנהל/ת המשרד - לא רלוונטי להציג שם את
   // ה-SiteAdmin (מנהל-על חוצה-לקוחות): הפעילות שלו היא בדיקות/ניהול, לא
-  // עובד שנתקל בתקלה. תקרית שדווחה רק על ידו מצטרפת ל"לא מזוהה", לא נעלמת
+  // עובד שנתקל בתקלה. תקרית שדווחה רק על ידו מצטרפת ל"לא מזוהה", לא נעלמת -
+  // חוץ מ"המשרד הראשי" עצמו, שהוא בפועל חשבונו האישי (getEmployeeReporters)
   const incidentUserCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const incident of incidents) {
-      const employeeReporters = incident.reportedByUsers.filter((r) => r.role !== UserRole.SiteAdmin);
+      const employeeReporters = getEmployeeReporters(incident.tenantId, incident.reportedByUsers);
       if (employeeReporters.length === 0) {
         counts['לא מזוהה'] = (counts['לא מזוהה'] || 0) + 1;
         continue;

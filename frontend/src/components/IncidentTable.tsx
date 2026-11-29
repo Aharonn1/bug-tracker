@@ -1,9 +1,8 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { IncidentDetailsModal } from './IncidentDetailsModal';
 import { IncidentSeverity, type SystemIncident } from '../types/bug.types';
-import { UserRole } from '../types/auth.types';
 import { isSiteAdminEmail } from '../constants/siteAdmin';
-import { getTenantDisplayName, isScaleTestTenant } from '../constants/tenantDisplayNames';
+import { getTenantDisplayName, isScaleTestTenant, getEmployeeReporters } from '../constants/tenantDisplayNames';
 import { useAgentDiagnosis } from '../hooks/useAgentDiagnosis';
 
 // lazy, לא import רגיל - זה גורר את react-markdown (ספרייה לא-זעירה), אבל
@@ -77,9 +76,10 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
   // לשמור על סדר כרונולוגי נכון מול תקריות אמיתיות שמופיעות ביניהן
   const renderIncidentRow = (i: SystemIncident, grouped = false) => {
     const resolved = i.isResolved;
-    // SiteAdmin (מנהל-על חוצה-לקוחות) לא נחשב "עובד שדיווח" מבחינת
-    // עמודת "דווח על ידי" - אותו שיקול כמו בפילוח לפי משתמש למעלה
-    const employeeReporters = i.reportedByUsers.filter((r) => r.role !== UserRole.SiteAdmin);
+    // SiteAdmin (מנהל-על חוצה-לקוחות) לא נחשב "עובד שדיווח" מבחינת עמודת
+    // "דווח על ידי" - חוץ מ"המשרד הראשי" עצמו, שהוא בפועל חשבונו האישי
+    // (ראו getEmployeeReporters) - אותו שיקול כמו בפילוח לפי משתמש למעלה
+    const employeeReporters = getEmployeeReporters(i.tenantId, i.reportedByUsers);
     // מחושב פעם אחת לשורה (לא פעמיים) - extractAttemptedEmail עושה
     // JSON.parse על rawPayload, ורק נחוץ בכלל כש-employeeReporters ריק
     const attemptedEmail = employeeReporters.length === 0 ? extractAttemptedEmail(i.rawPayload) : null;

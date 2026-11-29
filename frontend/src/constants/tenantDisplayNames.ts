@@ -1,3 +1,6 @@
+import type { IncidentReporter } from '../types/bug.types';
+import { UserRole } from '../types/auth.types';
+
 // שמות תצוגה בעברית לכל Tenant - קוסמטי בלבד, אין להם שום ייצוג ב-DB
 // (ה-TenantId עצמו הוא ה-slug הטכני, למשל "cohen-gold-law")
 export const TENANT_DISPLAY_NAMES: Record<string, string> = {
@@ -27,4 +30,17 @@ export const SCALE_TEST_TENANT_PREFIX = 'scale-test-tenant-';
 
 export function isScaleTestTenant(tenantId: string): boolean {
   return tenantId.startsWith(SCALE_TEST_TENANT_PREFIX);
+}
+
+// "default-tenant" הוא בפועל חשבון ה-SiteAdmin האישי של אהרון, לא משרד
+// אמיתי עם עובדים נפרדים ממנו - בכל משרד אחר SiteAdmin מסונן החוצה
+// מ"מי דיווח" (זו פעילות-בדיקות חוצת-לקוחות, לא עובד שנתקל בתקלה), אבל
+// כאן הוא בעצם "העובד" היחיד שרלוונטי, אז הוא כן נחשב המדווח
+export function isMainOfficeTenant(tenantId: string): boolean {
+  return tenantId === 'default-tenant';
+}
+
+export function getEmployeeReporters(tenantId: string, reportedByUsers: IncidentReporter[]): IncidentReporter[] {
+  if (isMainOfficeTenant(tenantId)) return reportedByUsers;
+  return reportedByUsers.filter((r) => r.role !== UserRole.SiteAdmin);
 }
