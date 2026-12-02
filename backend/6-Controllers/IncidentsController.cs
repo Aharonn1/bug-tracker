@@ -149,6 +149,7 @@ public class IncidentsController(
     }
 
     [HttpPost("{id:long}/diagnose-agent")]
+    [EnableRateLimiting("ai-investigate")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
@@ -169,6 +170,7 @@ public class IncidentsController(
             deploymentHistory, incident!.CodeLocationFilePath, incident.CreatedAt, id, logger, ct);
 
         var report = await rcaAgentService.AnalyzeAndRemediateIncidentAsync(
+            id,
             incident!.ErrorCode,
             incident.ErrorMessage,
             incident.Category,

@@ -3,6 +3,7 @@ namespace MyBackendApi.Services.Interfaces;
 public interface IRcaAgentService
 {
     Task<string> AnalyzeAndRemediateIncidentAsync(
+        long incidentId,
         string errorCode,
         string errorMessage,
         string category,

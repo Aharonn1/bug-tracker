@@ -124,6 +124,20 @@ builder.Services.AddRateLimiter(options =>
             SegmentsPerWindow = 2,
             QueueLimit = 0,
         }));
+
+    // חקירת-AI (RcaAgentService) - בניגוד לכל שאר ה-API, כל קריאה כאן עולה
+    // כסף אמיתי ב-Azure OpenAI (ועוד 2 שליפות GitHub). המגבלה הגלובלית
+    // למעלה מגינה על עומס-שרת, לא על עלות - בלי תקרה ייעודית, לחיצות חוזרות
+    // (בטעות או בזדון) על "חקור" היו עלות בלתי-מוגבלת. המטמון ב-RcaAgentService
+    // כבר מטפל בחזרה על אותה תקרית בדיוק; זה כאן מגן על הרבה תקריות שונות ברצף
+    options.AddPolicy("ai-investigate", ctx =>
+        RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(5),
+            SegmentsPerWindow = 2,
+            QueueLimit = 0,
+        }));
 });
 
 // ==========================================

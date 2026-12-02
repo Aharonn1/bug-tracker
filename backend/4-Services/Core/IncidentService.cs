@@ -393,6 +393,7 @@ public class IncidentService(
                 deploymentHistory, incident.Details?.ClientCodeLocationFilePath, incident.CreatedAt, CancellationToken.None);
 
             var report = await rcaAgent.AnalyzeAndRemediateIncidentAsync(
+                incidentId,
                 incident.ErrorCode,
                 incident.ErrorMessage,
                 catalog?.Category ?? "General",

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Caching.Memory;
 using MyBackendApi.Exceptions;
 using MyBackendApi.Models.Common;
 using MyBackendApi.Services.Interfaces;
@@ -14,20 +15,32 @@ public class RcaAgentService : IRcaAgentService
     private readonly ILogger<RcaAgentService> _logger;
     private readonly DiagnosticPlugins _plugins;
     private readonly HttpClient _httpClient;
+    private readonly IMemoryCache _cache;
+
+    // כל חקירה היא קריאה אמיתית, בתשלום, ל-Azure OpenAI (ועוד 2 שליפות
+    // GitHub) - בלי מטמון, לחיצה חוזרת על "חקור" על אותה תקרית בדיוק (שלא
+    // השתנה בה כלום) הייתה חוזרת על כל זה מאפס בכל פעם. 10 דקות, אותו TTL
+    // בדיוק כמו ErrorCatalogCacheService - מספיק קצר כדי שאם התקרית באמת
+    // משתנה (נפתרת, מקבלת הופעה נוספת) זה כבר חלק ממפתח המטמון למטה ולא
+    // ישפיע על רענון טבעי
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
 
     public RcaAgentService(
         IConfiguration configuration,
         ILogger<RcaAgentService> logger,
         DiagnosticPlugins plugins,
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory,
+        IMemoryCache cache)
     {
         _configuration = configuration;
         _logger = logger;
         _plugins = plugins;
         _httpClient = httpClientFactory.CreateClient();
+        _cache = cache;
     }
 
     public async Task<string> AnalyzeAndRemediateIncidentAsync(
+        long incidentId,
         string errorCode,
         string errorMessage,
         string category,
@@ -47,6 +60,17 @@ public class RcaAgentService : IRcaAgentService
         DateTime lastSeenAt,
         CancellationToken ct = default)
     {
+        // המפתח כולל את כל השדות שבאמת יכולים לשנות את התשובה אם הם משתנים
+        // (סטטוס פתרון, הערת פתרון, כמות הופעות, זמן אחרון) - לא רק
+        // incidentId לבד, כדי שחקירה חוזרת על תקרית שבינתיים *השתנתה* באמת
+        // (למשל סומנה כפתורה) לא תחזיר תשובה ישנה מהמטמון
+        var cacheKey = $"rca:{incidentId}:{isResolved}:{resolutionNotes}:{occurrencesCount}:{lastSeenAt:O}";
+        if (_cache.TryGetValue(cacheKey, out string? cachedReport) && cachedReport is not null)
+        {
+            _logger.LogInformation("[AI Cache] דו\"ח הוחזר מהמטמון עבור תקרית #{IncidentId} - בלי קריאה חדשה ל-AI", incidentId);
+            return cachedReport;
+        }
+
         // נבנה את קישור הגיטהאב בעצמנו, בשרת - לא סומכים על המודל לנחש/לבנות
         // אותו נכון. codeLocationRef (ברירת מחדל "main", או commit sha שהיה
         // חי בפועל כשהתקרית נוצרה) מגיע כבר פתור מ-IncidentService - אותו
@@ -223,6 +247,7 @@ public class RcaAgentService : IRcaAgentService
 
         // שלב 1: שליחה עם הגדרת הכלים
         var firstResponse = await CallAzureOpenAiAsync(endpoint!, deployment!, apiVersion, apiKey!, messages, toolsDefinition, ct);
+        LogAiUsage(incidentId, "ראשונה", firstResponse);
         var choice = firstResponse["choices"]?[0]?["message"];
 
         // שלב 2: טיפול בקריאות כלים (Function Calls)
@@ -270,10 +295,33 @@ public class RcaAgentService : IRcaAgentService
 
             // שלב 3: הפקת דו"ח סופי
             var finalResponse = await CallAzureOpenAiAsync(endpoint!, deployment!, apiVersion, apiKey!, messages, null, ct);
-            return finalResponse["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "לא התקבל דו״ח סופי.";
+            LogAiUsage(incidentId, "סופית (אחרי כלים)", finalResponse);
+            var toolResult = finalResponse["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "לא התקבל דו״ח סופי.";
+            _cache.Set(cacheKey, toolResult, CacheDuration);
+            return toolResult;
         }
 
-        return choice?["content"]?.GetValue<string>() ?? "לא התקבלה תשובה מהמודל.";
+        var directResult = choice?["content"]?.GetValue<string>() ?? "לא התקבלה תשובה מהמודל.";
+        _cache.Set(cacheKey, directResult, CacheDuration);
+        return directResult;
+    }
+
+    // Azure OpenAI מחזיר usage (prompt/completion/total tokens) בכל תשובה -
+    // עד עכשיו זה פשוט לא נקרא בכלל, אז לא הייתה שום דרך לדעת כמה החקירות
+    // האלו באמת עולות. רק לוג (לא דשבורד ייעודי) - נשלף דרך Application
+    // Insights/Log Analytics בדיוק כמו כל טלמטריה אחרת שכבר נאספת היום
+    private void LogAiUsage(long incidentId, string callLabel, JsonObject response)
+    {
+        var usage = response["usage"];
+        if (usage is null) return;
+
+        var promptTokens = usage["prompt_tokens"]?.GetValue<int>() ?? 0;
+        var completionTokens = usage["completion_tokens"]?.GetValue<int>() ?? 0;
+        var totalTokens = usage["total_tokens"]?.GetValue<int>() ?? 0;
+
+        _logger.LogInformation(
+            "[AI Usage] תקרית #{IncidentId}, קריאה {CallLabel}: {PromptTokens} טוקני-קלט + {CompletionTokens} טוקני-פלט = {TotalTokens} סה״כ",
+            incidentId, callLabel, promptTokens, completionTokens, totalTokens);
     }
 
     private static readonly TimeSpan CodeFetchTimeout = TimeSpan.FromSeconds(8);
