@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { useSqlHealthMetrics } from '../hooks/useSqlHealthMetrics';
+import { useHealthNarrative } from '../hooks/useHealthNarrative';
+import { telemetryService } from '../api/telemetryService';
 import { toMetricChartData } from '../utils/metricChartData';
 import { colors } from '../styles/theme';
 import { Card } from './ui/Card';
@@ -7,6 +9,12 @@ import { ResourceHealthBadge } from './ui/ResourceHealthBadge';
 import { TrendAreaChart } from './charts/TrendAreaChart';
 import { InfoButton } from './ui/InfoButton';
 import { MetricInfoModal, type MetricExplain } from './ui/MetricInfoModal';
+
+// lazy, לא import רגיל - אותו שיקול כמו ב-IncidentTable.tsx: גורר את
+// react-markdown, רלוונטי רק למי שבאמת לוחץ "הסבר AI"
+const AgentDiagnosisModal = lazy(() =>
+  import('./AgentDiagnosisModal').then((m) => ({ default: m.AgentDiagnosisModal }))
+);
 
 function sqlPercentExplain(specific: string, qa: { q: string; a: string }[]): MetricExplain {
   return {
@@ -84,6 +92,11 @@ export const AzureSqlHealthCard: React.FC = () => {
     'dtu' | 'workers' | 'sessions' | 'deadlocks' | 'blocks' | 'errors' | 'timeouts' | null
   >(null);
 
+  const { narrative, generatedAt, isLoading: narrativeLoading, run: runNarrative } =
+    useHealthNarrative((force) => telemetryService.getSqlHealthNarrative(24, force));
+  const [narrativeModalOpen, setNarrativeModalOpen] = useState(false);
+  const [hasOpenedNarrativeModal, setHasOpenedNarrativeModal] = useState(false);
+
   const dtuData = useMemo(() => (metrics ? toMetricChartData(metrics.dtuPercent) : []), [metrics]);
   const workersData = useMemo(() => (metrics ? toMetricChartData(metrics.workersPercent) : []), [metrics]);
   const sessionsData = useMemo(() => (metrics ? toMetricChartData(metrics.sessionsPercent) : []), [metrics]);
@@ -92,22 +105,45 @@ export const AzureSqlHealthCard: React.FC = () => {
     <Card
       title="בריאות משאב Azure SQL - 24 שעות אחרונות"
       action={
-        <button
-          onClick={() => reload()}
-          disabled={loading}
-          style={{
-            backgroundColor: 'transparent',
-            border: `1px solid ${colors.border}`,
-            color: colors.textMuted,
-            borderRadius: '6px',
-            padding: '4px 10px',
-            fontSize: '12px',
-            cursor: loading ? 'default' : 'pointer',
-            opacity: loading ? 0.6 : 1,
-          }}
-        >
-          {loading ? 'טוען...' : 'רענן'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <button
+            onClick={() => reload()}
+            disabled={loading}
+            style={{
+              backgroundColor: 'transparent',
+              border: `1px solid ${colors.border}`,
+              color: colors.textMuted,
+              borderRadius: '6px',
+              padding: '4px 10px',
+              fontSize: '12px',
+              cursor: loading ? 'default' : 'pointer',
+              opacity: loading ? 0.6 : 1,
+            }}
+          >
+            {loading ? 'טוען...' : 'רענן'}
+          </button>
+          <button
+            onClick={() => {
+              setHasOpenedNarrativeModal(true);
+              setNarrativeModalOpen(true);
+              runNarrative(false);
+            }}
+            disabled={!metrics}
+            title="הסבר AI על המצב הנוכחי - נשמר למטמון ל-10 דקות, לא עולה שוב על כל לחיצה"
+            style={{
+              background: metrics ? 'linear-gradient(135deg, #0284c7, #2563eb)' : 'transparent',
+              border: metrics ? 'none' : `1px solid ${colors.border}`,
+              color: metrics ? '#fff' : colors.textFaint,
+              borderRadius: '6px',
+              padding: '4px 10px',
+              fontSize: '12px',
+              cursor: metrics ? 'pointer' : 'default',
+              opacity: metrics ? 1 : 0.5,
+            }}
+          >
+            🤖 הסבר AI
+          </button>
+        </div>
       }
     >
       {error ? (
@@ -201,6 +237,28 @@ export const AzureSqlHealthCard: React.FC = () => {
       )}
       {openMetric === 'timeouts' && (
         <MetricInfoModal title="Timeouts" source={TIMEOUTS_EXPLAIN.source} body={TIMEOUTS_EXPLAIN.body} qa={TIMEOUTS_EXPLAIN.qa} onClose={() => setOpenMetric(null)} />
+      )}
+
+      {hasOpenedNarrativeModal && (
+        <Suspense fallback={null}>
+          <AgentDiagnosisModal
+            isOpen={narrativeModalOpen}
+            onClose={() => setNarrativeModalOpen(false)}
+            incidentId={null}
+            caseNumber={null}
+            errorCode={null}
+            report={narrative}
+            isLoading={narrativeLoading}
+            generatedAt={generatedAt}
+            onReInvestigate={() => runNarrative(true)}
+            canReInvestigate={!narrativeLoading && narrative !== null}
+            reInvestigateLabel="הסבר מחדש"
+            title="הסבר AI - בריאות Azure SQL (חי)"
+            subtitle="24 השעות האחרונות"
+            loadingTitle="ה-AI מנתח את המצב הנוכחי..."
+            loadingSubtitle="קורא מדדי DTU/Workers/Sessions ו-Deadlocks/Blocks/Errors/Timeouts שכבר נשלפו"
+          />
+        </Suspense>
       )}
     </Card>
   );

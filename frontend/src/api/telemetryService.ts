@@ -85,6 +85,39 @@ export const telemetryService = {
     return res.json();
   },
 
+  // הסבר AI על חלון "24 שעות אחרונות" החי - בניגוד להסבר החודשי, אין קיבוע
+  // תקופה (year/month), אז אין גם צורך בפרמטרים כאלה כאן; hours תואם למה
+  // שכבר נשלח ל-sql-health-metrics/app-service-health-metrics הרגילים
+  async getSqlHealthNarrative(hours: number, force = false): Promise<AzureHealthNarrativeDto | null> {
+    const res = await fetch(`${BASE_URL}/sql-health-narrative?hours=${hours}${force ? '&force=true' : ''}`, {
+      method: 'POST',
+      headers: tenantHeaders({ Accept: 'application/json' }),
+    });
+
+    if (res.status === 204) return null;
+    if (!res.ok) {
+      throwIfSessionExpired(res);
+      const errorData = await res.json().catch(() => null);
+      throw new Error(errorData?.message || errorData?.detail || `כשל בהפקת הסבר AI על בריאות SQL (${res.status})`);
+    }
+    return res.json();
+  },
+
+  async getAppServiceHealthNarrative(hours: number, force = false): Promise<AzureHealthNarrativeDto | null> {
+    const res = await fetch(`${BASE_URL}/app-service-health-narrative?hours=${hours}${force ? '&force=true' : ''}`, {
+      method: 'POST',
+      headers: tenantHeaders({ Accept: 'application/json' }),
+    });
+
+    if (res.status === 204) return null;
+    if (!res.ok) {
+      throwIfSessionExpired(res);
+      const errorData = await res.json().catch(() => null);
+      throw new Error(errorData?.message || errorData?.detail || `כשל בהפקת הסבר AI על בריאות App Service (${res.status})`);
+    }
+    return res.json();
+  },
+
   async getNetMishpatStatus(): Promise<GatewayDiagnosticResult> {
     const res = await fetch(`${BASE_URL}/net-mishpat-status`, {
       headers: tenantHeaders({ Accept: 'application/json' }),

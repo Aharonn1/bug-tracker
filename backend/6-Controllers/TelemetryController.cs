@@ -23,6 +23,7 @@ public class TelemetryController(
     AzureServiceHealthReader serviceHealthReader,
     AzureAlertOccurrenceService alertOccurrenceService,
     AzureHealthNarrativeService healthNarrativeService,
+    AzureLiveHealthNarrativeService liveHealthNarrativeService,
     DiagnosticPlugins diagnosticPlugins,
     ICurrentTenantProvider tenantProvider,
     ICurrentUserProvider currentUserProvider,
@@ -128,6 +129,57 @@ public class TelemetryController(
         var metrics = await appServiceMetricsService.GetAppServiceHealthAsync(window, ct);
 
         return metrics is not null ? Ok(metrics) : NoContent();
+    }
+
+    // SiteAdmin בלבד - אותו שיקול כמו azure-health-narrative (עלות AI אמיתית
+    // לכל קריאה, לא רק קריאת-מידע). בניגוד לחודשי, אין שמירה ב-DB כאן בכלל -
+    // "24 שעות אחרונות" הוא חלון נע חי, ה-AzureLiveHealthNarrativeService
+    // משתמש במטמון-זיכרון קצר (10 דק') במקום
+    [HttpPost("sql-health-narrative")]
+    [EnableRateLimiting("ai-investigate")]
+    [ProducesResponseType(typeof(AzureHealthNarrativeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetSqlHealthNarrative(
+        [FromQuery] int hours,
+        [FromQuery] bool force,
+        CancellationToken ct)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול להפעיל הסבר AI על בריאות Azure" });
+        }
+
+        var window = TimeSpan.FromHours(hours <= 0 ? 24 : hours);
+        var metrics = await sqlMetricsService.GetSqlHealthAsync(window, ct);
+        if (metrics is null) return NoContent();
+
+        var narrative = await liveHealthNarrativeService.SummarizeSqlAsync(metrics, force, ct);
+        return Ok(narrative);
+    }
+
+    // SiteAdmin בלבד - אותו עיקרון בדיוק כמו sql-health-narrative
+    [HttpPost("app-service-health-narrative")]
+    [EnableRateLimiting("ai-investigate")]
+    [ProducesResponseType(typeof(AzureHealthNarrativeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetAppServiceHealthNarrative(
+        [FromQuery] int hours,
+        [FromQuery] bool force,
+        CancellationToken ct)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול להפעיל הסבר AI על בריאות Azure" });
+        }
+
+        var window = TimeSpan.FromHours(hours <= 0 ? 24 : hours);
+        var metrics = await appServiceMetricsService.GetAppServiceHealthAsync(window, ct);
+        if (metrics is null) return NoContent();
+
+        var narrative = await liveHealthNarrativeService.SummarizeAppServiceAsync(metrics, force, ct);
+        return Ok(narrative);
     }
 
     // מנהלים בלבד - אותו שיקול כמו שאר מדדי ה-Azure. שונה מהותית מהם: זו לא

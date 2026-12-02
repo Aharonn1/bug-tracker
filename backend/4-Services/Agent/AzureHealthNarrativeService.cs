@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -87,17 +86,6 @@ public class AzureHealthNarrativeService(
         return new AzureHealthNarrativeDto(narrative, generatedAt);
     }
 
-    // ממוצע/מקסימום/מינימום בקוד, לא סדרת-זמן גולמית - פחות טוקנים, ומודל
-    // שפה לא אמין לחישוב מדויק על רשימות ארוכות של מספרים בכל מקרה
-    private static string DescribeMetric(string label, IReadOnlyList<MetricPointDto>? points, string unit)
-    {
-        var values = points?.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList();
-        if (values is null || values.Count == 0) return $"{label}: אין נתונים לחודש זה";
-        return $"{label}: ממוצע {values.Average().ToString("0.#", CultureInfo.InvariantCulture)}{unit}, " +
-               $"מקסימום {values.Max().ToString("0.#", CultureInfo.InvariantCulture)}{unit} " +
-               $"(מתוך {values.Count} מדידות)";
-    }
-
     private static string BuildSummaryText(AzureHealthMonthlyDto data, int year, int month)
     {
         var sb = new StringBuilder();
@@ -118,10 +106,10 @@ public class AzureHealthNarrativeService(
         {
             sb.AppendLine();
             sb.AppendLine("--- App Service (שרת ה-API) ---");
-            sb.AppendLine(DescribeMetric("CPU", app.CpuPercent, "%"));
-            sb.AppendLine(DescribeMetric("זיכרון", app.MemoryPercent, "%"));
-            sb.AppendLine(DescribeMetric("זמן תגובה ממוצע", app.AverageResponseTimeSeconds, " שניות"));
-            sb.AppendLine(DescribeMetric("אורך תור HTTP", app.HttpQueueLength, ""));
+            sb.AppendLine(MetricSummaryText.DescribeMetric("CPU", app.CpuPercent, "%"));
+            sb.AppendLine(MetricSummaryText.DescribeMetric("זיכרון", app.MemoryPercent, "%"));
+            sb.AppendLine(MetricSummaryText.DescribeMetric("זמן תגובה ממוצע", app.AverageResponseTimeSeconds, " שניות"));
+            sb.AppendLine(MetricSummaryText.DescribeMetric("אורך תור HTTP", app.HttpQueueLength, ""));
             var total5xx = app.Http5xx.Where(p => p.Value.HasValue).Sum(p => p.Value!.Value);
             sb.AppendLine($"סה\"כ שגיאות 5xx בחודש: {total5xx:0}");
             if (app.ResourceHealth is { } rh)
@@ -139,9 +127,9 @@ public class AzureHealthNarrativeService(
         {
             sb.AppendLine();
             sb.AppendLine("--- Azure SQL ---");
-            sb.AppendLine(DescribeMetric("DTU", sql.DtuPercent, "%"));
-            sb.AppendLine(DescribeMetric("Workers", sql.WorkersPercent, "%"));
-            sb.AppendLine(DescribeMetric("Sessions", sql.SessionsPercent, "%"));
+            sb.AppendLine(MetricSummaryText.DescribeMetric("DTU", sql.DtuPercent, "%"));
+            sb.AppendLine(MetricSummaryText.DescribeMetric("Workers", sql.WorkersPercent, "%"));
+            sb.AppendLine(MetricSummaryText.DescribeMetric("Sessions", sql.SessionsPercent, "%"));
             if (sql.DiagnosticSummary is { } diag)
             {
                 sb.AppendLine($"Deadlocks: {diag.DeadlocksCount}, Blocks: {diag.BlocksCount}, Errors: {diag.ErrorsCount}, Timeouts: {diag.TimeoutsCount}");

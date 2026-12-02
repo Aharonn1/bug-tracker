@@ -371,6 +371,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddScoped<DiagnosticPlugins>();
 builder.Services.AddScoped<IRcaAgentService, RcaAgentService>();
 builder.Services.AddScoped<AzureHealthNarrativeService>();
+builder.Services.AddScoped<AzureLiveHealthNarrativeService>();
 
 // ==========================================
 // 7. HSTS - תצורה מפורשת
