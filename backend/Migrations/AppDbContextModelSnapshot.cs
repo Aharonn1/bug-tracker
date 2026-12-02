@@ -50,6 +50,26 @@ namespace MyBackendApi.Migrations
                     b.ToTable("AzureAlertOccurrences", (string)null);
                 });
 
+            modelBuilder.Entity("MyBackendApi.Models.Entities.AzureHealthNarrative", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("GeneratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Narrative")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Year", "Month");
+
+                    b.ToTable("AzureHealthNarratives", (string)null);
+                });
+
             modelBuilder.Entity("MyBackendApi.Models.Entities.BlockedIpAddress", b =>
                 {
                     b.Property<long>("Id")

@@ -1,4 +1,4 @@
-import type { AppServiceHealthMetricsDto, AzureHealthMonthlyDto, AzureServiceHealthDto, ClientTelemetryProbeDto, GatewayDiagnosticResult, OpsSummaryDto, SqlHealthMetricsDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
+import type { AppServiceHealthMetricsDto, AzureHealthMonthlyDto, AzureHealthNarrativeDto, AzureServiceHealthDto, ClientTelemetryProbeDto, GatewayDiagnosticResult, OpsSummaryDto, SqlHealthMetricsDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
 import { API_BASE_URL, tenantHeaders } from '../config';
 import { throwIfSessionExpired } from './sessionGuard';
 
@@ -66,6 +66,22 @@ export const telemetryService = {
 
     if (res.status === 403) return null;
     if (!res.ok) { throwIfSessionExpired(res); throw new Error(`כשל בטעינת מגמת בריאות Azure חודשית (${res.status})`); }
+    return res.json();
+  },
+
+  // force=true (כפתור "הסבר מחדש") מדלג על ההסבר השמור ב-DB ומריץ ניתוח
+  // AI טרי - אותו עיקרון בדיוק כמו diagnoseWithAgent על תקרית
+  async getAzureHealthNarrative(year: number, month: number, force = false): Promise<AzureHealthNarrativeDto> {
+    const res = await fetch(`${BASE_URL}/azure-health-narrative?year=${year}&month=${month}${force ? '&force=true' : ''}`, {
+      method: 'POST',
+      headers: tenantHeaders({ Accept: 'application/json' }),
+    });
+
+    if (!res.ok) {
+      throwIfSessionExpired(res);
+      const errorData = await res.json().catch(() => null);
+      throw new Error(errorData?.message || errorData?.detail || `כשל בהפקת הסבר AI על בריאות Azure (${res.status})`);
+    }
     return res.json();
   },
 

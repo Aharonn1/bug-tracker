@@ -144,3 +144,10 @@ export interface AzureHealthMonthlyDto {
   appServiceMetrics: AppServiceHealthMetricsDto | null;
   sqlMetrics: SqlHealthMetricsDto | null;
 }
+
+// "הסבר את החודש" - פסקת AI שנוצרת פעם אחת מתוך AzureHealthMonthlyDto
+// ונשמרת לצמיתות ב-DB (אותו עיקרון כמו autoRcaReport על תקרית)
+export interface AzureHealthNarrativeDto {
+  narrative: string;
+  generatedAt: string;
+}

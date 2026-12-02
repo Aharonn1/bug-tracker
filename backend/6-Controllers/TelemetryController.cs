@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using MyBackendApi.Models.Common;
 using MyBackendApi.Models.DTOs.Ingestion;
 using MyBackendApi.Models.DTOs.Telemetry;
+using MyBackendApi.Services.Agent;
 using MyBackendApi.Services.Auth;
 using MyBackendApi.Services.Core;
 using MyBackendApi.Services.Plugins;
@@ -20,6 +22,7 @@ public class TelemetryController(
     AzureAppServiceMetricsService appServiceMetricsService,
     AzureServiceHealthReader serviceHealthReader,
     AzureAlertOccurrenceService alertOccurrenceService,
+    AzureHealthNarrativeService healthNarrativeService,
     DiagnosticPlugins diagnosticPlugins,
     ICurrentTenantProvider tenantProvider,
     ICurrentUserProvider currentUserProvider,
@@ -163,10 +166,47 @@ public class TelemetryController(
             return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל מערכת יכול לגשת לנתוני בריאות Azure" });
         }
 
+        var (y, m) = ResolveYearMonth(year, month);
+        var data = await BuildMonthlyHealthDtoAsync(y, m, ct);
+        return Ok(data);
+    }
+
+    // SiteAdmin בלבד - מחמיר יותר מאשר IsAdminOrAbove שחל על שאר עמוד ה-Azure
+    // (החלטה מפורשת): זו לא עוד תצוגת-מידע, זו הפעלה בפועל של Azure OpenAI
+    // בתשלום אמיתי - נרצה מעגל קטן ככל האפשר של מי שיכול להפעיל אותה.
+    // ai-investigate: אותו policy בדיוק כמו diagnose-agent - אותה סיבה
+    // בדיוק (עלות אמיתית לכל קריאה), אין צורך ב-policy נפרד
+    [HttpPost("azure-health-narrative")]
+    [EnableRateLimiting("ai-investigate")]
+    [ProducesResponseType(typeof(AzureHealthNarrativeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetAzureHealthNarrative(
+        [FromQuery] int? year,
+        [FromQuery] int? month,
+        [FromQuery] bool force,
+        CancellationToken ct)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול להפעיל הסבר AI על בריאות Azure" });
+        }
+
+        var (y, m) = ResolveYearMonth(year, month);
+        var data = await BuildMonthlyHealthDtoAsync(y, m, ct);
+        var narrative = await healthNarrativeService.GetOrGenerateAsync(y, m, data, force, ct);
+        return Ok(narrative);
+    }
+
+    private static (int Year, int Month) ResolveYearMonth(int? year, int? month)
+    {
         var now = DateTime.UtcNow;
         var y = year is > 0 ? year.Value : now.Year;
         var m = month is >= 1 and <= 12 ? month.Value : now.Month;
+        return (y, m);
+    }
 
+    private async Task<AzureHealthMonthlyDto> BuildMonthlyHealthDtoAsync(int y, int m, CancellationToken ct)
+    {
         var occurrenceSummary = await alertOccurrenceService.GetMonthlySummaryAsync(y, m, ct);
 
         var start = new DateTimeOffset(new DateTime(y, m, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -192,6 +232,6 @@ public class TelemetryController(
             logger.LogWarning(ex, "לא ניתן היה לקבל מדדי SQL חודשיים ({Year}-{Month}) - ממשיכים בלי זה", y, m);
         }
 
-        return Ok(new AzureHealthMonthlyDto(occurrenceSummary, appServiceMetrics, sqlMetrics));
+        return new AzureHealthMonthlyDto(occurrenceSummary, appServiceMetrics, sqlMetrics);
     }
 }

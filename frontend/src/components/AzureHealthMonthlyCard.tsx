@@ -1,11 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { useAzureHealthMonthly } from '../hooks/useAzureHealthMonthly';
+import { useAzureHealthNarrative } from '../hooks/useAzureHealthNarrative';
 import { toMetricChartData } from '../utils/metricChartData';
 import { colors } from '../styles/theme';
 import { Card } from './ui/Card';
 import { TrendAreaChart } from './charts/TrendAreaChart';
 import { InfoButton } from './ui/InfoButton';
 import { MetricInfoModal, type MetricExplain } from './ui/MetricInfoModal';
+
+// lazy, לא import רגיל - אותו שיקול בדיוק כמו ב-IncidentTable.tsx: גורר
+// את react-markdown, רלוונטי רק למי שבאמת לוחץ "הסבר את החודש"
+const AgentDiagnosisModal = lazy(() =>
+  import('./AgentDiagnosisModal').then((m) => ({ default: m.AgentDiagnosisModal }))
+);
 
 const DAILY_ALERTS_EXPLAIN: MetricExplain = {
   source: 'cloud',
@@ -60,6 +67,10 @@ export const AzureHealthMonthlyCard: React.FC = () => {
   const [{ year, month }, setPeriod] = useState(startOfCurrentMonth());
   const [openMetric, setOpenMetric] = useState<'alerts' | 'cpu' | 'memory' | 'response' | 'dtu' | null>(null);
   const { data, loading, error, reload } = useAzureHealthMonthly(year, month);
+
+  const { narrative, generatedAt, isLoading: narrativeLoading, run: runNarrative } = useAzureHealthNarrative();
+  const [narrativeModalOpen, setNarrativeModalOpen] = useState(false);
+  const [hasOpenedNarrativeModal, setHasOpenedNarrativeModal] = useState(false);
 
   const { year: curYear, month: curMonth } = startOfCurrentMonth();
   const isCurrentMonth = year === curYear && month === curMonth;
@@ -116,6 +127,24 @@ export const AzureHealthMonthlyCard: React.FC = () => {
           </button>
           <button onClick={() => reload()} disabled={loading} style={{ ...navButtonStyle(loading), marginInlineStart: '6px' }}>
             {loading ? 'טוען...' : 'רענן'}
+          </button>
+          <button
+            onClick={() => {
+              setHasOpenedNarrativeModal(true);
+              setNarrativeModalOpen(true);
+              runNarrative(year, month, false);
+            }}
+            disabled={!data}
+            title="הסבר AI על מגמת הבריאות של החודש הזה - נשמר אחרי הפעם הראשונה, לא עולה שוב בכל לחיצה"
+            style={{
+              ...navButtonStyle(!data),
+              marginInlineStart: '6px',
+              background: 'linear-gradient(135deg, #0284c7, #2563eb)',
+              border: 'none',
+              color: '#fff',
+            }}
+          >
+            🤖 הסבר את החודש
           </button>
         </div>
       }
@@ -239,6 +268,28 @@ export const AzureHealthMonthlyCard: React.FC = () => {
       )}
       {openMetric === 'dtu' && (
         <MetricInfoModal title="SQL DTU percentage" source={DTU_EXPLAIN.source} body={DTU_EXPLAIN.body} qa={DTU_EXPLAIN.qa} onClose={() => setOpenMetric(null)} />
+      )}
+
+      {hasOpenedNarrativeModal && (
+        <Suspense fallback={null}>
+          <AgentDiagnosisModal
+            isOpen={narrativeModalOpen}
+            onClose={() => setNarrativeModalOpen(false)}
+            incidentId={null}
+            caseNumber={null}
+            errorCode={null}
+            report={narrative}
+            isLoading={narrativeLoading}
+            generatedAt={generatedAt}
+            onReInvestigate={() => runNarrative(year, month, true)}
+            canReInvestigate={!narrativeLoading && narrative !== null}
+            reInvestigateLabel="הסבר מחדש"
+            title="הסבר AI - בריאות Azure החודשית"
+            subtitle={`${MONTH_NAMES[month - 1]} ${year}`}
+            loadingTitle="ה-AI מנתח את נתוני החודש..."
+            loadingSubtitle="קורא מדדי CPU/Memory/DTU/זמן-תגובה והתרעות שכבר נשלפו"
+          />
+        </Suspense>
       )}
     </Card>
   );

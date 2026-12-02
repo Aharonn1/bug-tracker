@@ -61,6 +61,14 @@ interface Props {
   generatedAt?: string | null;
   onReInvestigate?: () => void;
   canReInvestigate?: boolean;
+  // מאפשרים שימוש חוזר במודאל הזה גם למקרים שאינם "חקירת תקרית" (למשל
+  // הסבר AI על מגמת בריאות Azure חודשית) - ברירות-המחדל שומרות על ההתנהגות
+  // המקורית כש-incidentId סופק ולא נדרסו במפורש
+  title?: string;
+  subtitle?: string;
+  loadingTitle?: string;
+  loadingSubtitle?: string;
+  reInvestigateLabel?: string;
 }
 
 export const AgentDiagnosisModal: React.FC<Props> = ({
@@ -73,9 +81,16 @@ export const AgentDiagnosisModal: React.FC<Props> = ({
   isLoading,
   generatedAt,
   onReInvestigate,
-  canReInvestigate
+  canReInvestigate,
+  title = 'דו״ח חקירה אוטונומי (RCA Agent)',
+  subtitle,
+  loadingTitle = 'סוכן ה-AI סורק את המערכת...',
+  loadingSubtitle = 'מפעיל בדיקות שער תהיל״ה, סורק נעילות קבצים ומצליב StackTrace',
+  reInvestigateLabel = 'חקור מחדש'
 }) => {
   if (!isOpen) return null;
+
+  const resolvedSubtitle = subtitle ?? `אירוע #${incidentId} ${errorCode ? `| קוד: ${errorCode}` : ''} ${caseNumber ? `| תיק: ${caseNumber}` : ''}`;
 
   return (
     <div style={{
@@ -121,10 +136,10 @@ export const AgentDiagnosisModal: React.FC<Props> = ({
             <span style={{ fontSize: '20px' }}>🤖</span>
             <div>
               <h2 id="agent-diagnosis-title" style={{ margin: 0, fontSize: '16px', color: '#f8fafc', fontWeight: 600 }}>
-                דו״ח חקירה אוטונומי (RCA Agent)
+                {title}
               </h2>
               <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                אירוע #{incidentId} {errorCode && `| קוד: ${errorCode}`} {caseNumber && `| תיק: ${caseNumber}`}
+                {resolvedSubtitle}
               </span>
             </div>
           </div>
@@ -157,9 +172,9 @@ export const AgentDiagnosisModal: React.FC<Props> = ({
                 margin: '0 auto 16px auto',
                 animation: 'spin 1s linear infinite'
               }} />
-              <div style={{ fontWeight: 600, color: '#38bdf8' }}>סוכן ה-AI סורק את המערכת...</div>
+              <div style={{ fontWeight: 600, color: '#38bdf8' }}>{loadingTitle}</div>
               <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '6px' }}>
-                מפעיל בדיקות שער תהיל״ה, סורק נעילות קבצים ומצליב StackTrace
+                {loadingSubtitle}
               </div>
             </div>
           ) : (
@@ -202,7 +217,7 @@ export const AgentDiagnosisModal: React.FC<Props> = ({
                 gap: '6px'
               }}
             >
-              <span>חקור מחדש</span>
+              <span>{reInvestigateLabel}</span>
               <span>🔁</span>
             </button>
           ) : <span />}

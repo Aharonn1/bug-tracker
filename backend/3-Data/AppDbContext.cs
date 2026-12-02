@@ -29,6 +29,8 @@ public class AppDbContext(
     // שוב אותה סיבה - לוג תפעולי חוצה-לקוחות (ראו הסבר ב-AzureAlertOccurrence)
     public DbSet<AzureAlertOccurrence> AzureAlertOccurrences => Set<AzureAlertOccurrence>();
 
+    public DbSet<AzureHealthNarrative> AzureHealthNarratives => Set<AzureHealthNarrative>();
+
     // אותה סיבה שוב - לוג תפעולי חוצה-לקוחות (ראו הסבר ב-DeploymentRecord)
     public DbSet<DeploymentRecord> DeploymentRecords => Set<DeploymentRecord>();
 
