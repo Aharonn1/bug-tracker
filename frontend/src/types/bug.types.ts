@@ -107,10 +107,11 @@ export interface SystemIncident {
   // IncidentService.ResolveCodeLocationRef בבקאנד) - מקור האמת היחיד
   // לבניית קישור GitHub, לא לבנות "main" בעצמנו כאן
   codeLocationRef: string;
-  // דוח AI שנוצר אוטומטית ברקע ע"י הבקאנד, רק עבור תקריות AZURE_PLATFORM_ISSUE
-  // חדשות (ראו IncidentService.CreateNewIncidentAsync) - null לכל שאר הסוגים,
-  // או אם הניתוח האוטומטי עדיין רץ/נכשל
+  // דוח ה-AI *האחרון* שנוצר לתקרית הזו - גם מהרצה אוטומטית (AZURE_PLATFORM_ISSUE
+  // חדשה) וגם מלחיצה ידנית על "חקור" (ראו useAgentDiagnosis.ts). null רק אם
+  // מעולם לא נחקרה - כשהוא קיים, "חקור" מציג אותו מיד בלי לשלם שוב ל-AI
   autoRcaReport: string | null;
+  autoRcaReportGeneratedAt: string | null;
   reportedByUsers: IncidentReporter[];
 }
 

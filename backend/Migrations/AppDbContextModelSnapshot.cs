@@ -342,6 +342,9 @@ namespace MyBackendApi.Migrations
                     b.Property<string>("AutoRcaReport")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("AutoRcaReportGeneratedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("ClientCodeLocationFilePath")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");

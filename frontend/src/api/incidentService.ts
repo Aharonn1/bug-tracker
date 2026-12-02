@@ -91,14 +91,16 @@ export const incidentService = {
     }
   },
 
-  async diagnoseWithAgent(id: number): Promise<{
+  // force=true (כפתור "חקור מחדש") מדלג גם על הדוח השמור בתקרית וגם על
+  // מטמון 10 הדקות בשרת - תמיד מריץ ניתוח טרי אמיתי מול ה-AI
+  async diagnoseWithAgent(id: number, force = false): Promise<{
     incidentId: number;
     errorCode: string;
     caseNumber: string | null;
     agentReport: string;
     analyzedAt: string;
   }> {
-    const res = await fetch(`${BASE_URL}/${id}/diagnose-agent`, {
+    const res = await fetch(`${BASE_URL}/${id}/diagnose-agent${force ? '?force=true' : ''}`, {
       method: 'POST',
       headers: tenantHeaders({ 'Accept': 'application/json' })
     });

@@ -12,12 +12,15 @@ import type { SystemIncident } from '../types/bug.types';
 export function useAgentDiagnosis() {
   const [modalOpen, setModalOpen] = useState(false);
   const [activeIncident, setActiveIncident] = useState<SystemIncident | null>(null);
-  // דוח שכבר נוצר אוטומטית ברקע (incident.autoRcaReport) - כשהוא קיים, אין
+  // דוח שכבר קיים לתקרית הזו - גם אם הוא נוצר אוטומטית ברקע (AZURE_PLATFORM_ISSUE)
+  // וגם אם נוצר מחקירה ידנית קודמת (incident.autoRcaReport). כשהוא קיים, אין
   // צורך לקרוא שוב לסוכן ה-AI; המודאל פשוט מציג אותו מיידית, בלי מסך טעינה
   const [precomputedReport, setPrecomputedReport] = useState<string | null>(null);
+  const [precomputedGeneratedAt, setPrecomputedGeneratedAt] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: (incidentId: number) => incidentService.diagnoseWithAgent(incidentId),
+    mutationFn: ({ incidentId, force }: { incidentId: number; force: boolean }) =>
+      incidentService.diagnoseWithAgent(incidentId, force),
   });
 
   const runAgent = (incident: SystemIncident) => {
@@ -26,12 +29,28 @@ export function useAgentDiagnosis() {
 
     if (incident.autoRcaReport) {
       setPrecomputedReport(incident.autoRcaReport);
+      setPrecomputedGeneratedAt(incident.autoRcaReportGeneratedAt);
       return;
     }
 
     setPrecomputedReport(null);
-    mutation.mutate(incident.incidentId);
+    setPrecomputedGeneratedAt(null);
+    mutation.mutate({ incidentId: incident.incidentId, force: false });
   };
+
+  // "חקור מחדש" - מתעלם בכוונה מהדוח השמור/שכבר הוצג, ומכריח הרצה טרייה
+  // אמיתית מול ה-AI (force=true עוקף גם את מטמון 10 הדקות בשרת)
+  const reInvestigate = () => {
+    if (!activeIncident) return;
+    setPrecomputedReport(null);
+    setPrecomputedGeneratedAt(null);
+    mutation.mutate({ incidentId: activeIncident.incidentId, force: true });
+  };
+
+  const reportText = precomputedReport ?? (mutation.isError
+    ? `שגיאה בהפעלת הסוכן: ${mutation.error.message}`
+    : (mutation.data?.agentReport ?? null));
+  const isLoading = precomputedReport === null && mutation.isPending;
 
   const modalProps = {
     isOpen: modalOpen,
@@ -39,10 +58,11 @@ export function useAgentDiagnosis() {
     incidentId: activeIncident?.incidentId ?? null,
     caseNumber: activeIncident?.caseNumber ?? null,
     errorCode: activeIncident?.errorCode ?? null,
-    report: precomputedReport ?? (mutation.isError
-      ? `שגיאה בהפעלת הסוכן: ${mutation.error.message}`
-      : (mutation.data?.agentReport ?? null)),
-    isLoading: precomputedReport === null && mutation.isPending,
+    report: reportText,
+    isLoading,
+    generatedAt: precomputedGeneratedAt ?? mutation.data?.analyzedAt ?? null,
+    onReInvestigate: reInvestigate,
+    canReInvestigate: !isLoading && reportText !== null,
   };
 
   return { runAgent, modalProps };

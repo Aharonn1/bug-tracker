@@ -58,6 +58,9 @@ interface Props {
   errorCode: string | null;
   report: string | null;
   isLoading: boolean;
+  generatedAt?: string | null;
+  onReInvestigate?: () => void;
+  canReInvestigate?: boolean;
 }
 
 export const AgentDiagnosisModal: React.FC<Props> = ({
@@ -67,7 +70,10 @@ export const AgentDiagnosisModal: React.FC<Props> = ({
   caseNumber,
   errorCode,
   report,
-  isLoading
+  isLoading,
+  generatedAt,
+  onReInvestigate,
+  canReInvestigate
 }) => {
   if (!isOpen) return null;
 
@@ -158,6 +164,12 @@ export const AgentDiagnosisModal: React.FC<Props> = ({
             </div>
           ) : (
             <div style={{ background: '#131f37', padding: '16px', borderRadius: '8px', border: '1px solid #1e293b' }}>
+              {generatedAt && (
+                <div style={{ fontSize: '11.5px', color: '#64748b', marginBottom: '12px' }}>
+                  נבדק לאחרונה ב-{new Date(generatedAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  {' - '}דוח שמור, לא הרצה חדשה
+                </div>
+              )}
               <ReactMarkdown components={markdownComponents}>{report}</ReactMarkdown>
             </div>
           )}
@@ -168,9 +180,32 @@ export const AgentDiagnosisModal: React.FC<Props> = ({
           padding: '12px 24px',
           borderTop: '1px solid #1e293b',
           display: 'flex',
-          justifyContent: 'flex-end',
+          justifyContent: 'space-between',
+          alignItems: 'center',
           background: '#0b0f19'
         }}>
+          {onReInvestigate && canReInvestigate ? (
+            <button
+              onClick={onReInvestigate}
+              title="מתעלם מהדוח השמור ומריץ ניתוח טרי מול ה-AI"
+              style={{
+                padding: '8px 14px',
+                background: 'transparent',
+                color: '#94a3b8',
+                border: '1px solid #334155',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: '12.5px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <span>חקור מחדש</span>
+              <span>🔁</span>
+            </button>
+          ) : <span />}
           <button
             onClick={onClose}
             style={{

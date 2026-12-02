@@ -21,5 +21,6 @@ public interface IRcaAgentService
         string? resolutionNotes,
         int occurrencesCount,
         DateTime lastSeenAt,
+        bool forceRefresh = false,
         CancellationToken ct = default);
 }

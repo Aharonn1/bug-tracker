@@ -35,10 +35,12 @@ public record IncidentResponseDto(
     // זה מקור האמת היחיד לבניית קישור GitHub - גם ה-UI וגם ה-RCA agent
     // משתמשים בזה, במקום לבנות "main" בעצמם בנפרד
     string CodeLocationRef,
-    // דוח AI שנוצר אוטומטית ברקע עבור תקריות AZURE_PLATFORM_ISSUE חדשות
-    // (ראו IncidentService.CreateNewIncidentAsync) - null אם התקרית אינה
-    // מסוג כזה, או אם הניתוח האוטומטי עדיין רץ/נכשל
+    // דוח ה-AI *האחרון* שנוצר עבור התקרית הזו - גם מהרצה אוטומטית ברקע
+    // (AZURE_PLATFORM_ISSUE חדשה) וגם מלחיצה ידנית על "חקור". null רק אם
+    // מעולם לא נחקרה. קיומו הוא מה שגורם ל"חקור" להציג תשובה מיד בלי
+    // לשלם שוב ל-AI - ראו useAgentDiagnosis.ts בפרונט
     string? AutoRcaReport,
+    DateTime? AutoRcaReportGeneratedAt,
     IReadOnlyList<IncidentReporterDto> ReportedByUsers
 );
 

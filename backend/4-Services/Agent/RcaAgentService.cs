@@ -58,14 +58,17 @@ public class RcaAgentService : IRcaAgentService
         string? resolutionNotes,
         int occurrencesCount,
         DateTime lastSeenAt,
+        bool forceRefresh = false,
         CancellationToken ct = default)
     {
         // המפתח כולל את כל השדות שבאמת יכולים לשנות את התשובה אם הם משתנים
         // (סטטוס פתרון, הערת פתרון, כמות הופעות, זמן אחרון) - לא רק
         // incidentId לבד, כדי שחקירה חוזרת על תקרית שבינתיים *השתנתה* באמת
-        // (למשל סומנה כפתורה) לא תחזיר תשובה ישנה מהמטמון
+        // (למשל סומנה כפתורה) לא תחזיר תשובה ישנה מהמטמון. forceRefresh
+        // (כפתור "חקור מחדש" בפרונט) מדלג על הבדיקה הזו בכוונה - המשתמש
+        // ביקש במפורש הרצה טרייה, גם אם שום דבר במפתח לא השתנה
         var cacheKey = $"rca:{incidentId}:{isResolved}:{resolutionNotes}:{occurrencesCount}:{lastSeenAt:O}";
-        if (_cache.TryGetValue(cacheKey, out string? cachedReport) && cachedReport is not null)
+        if (!forceRefresh && _cache.TryGetValue(cacheKey, out string? cachedReport) && cachedReport is not null)
         {
             _logger.LogInformation("[AI Cache] דו\"ח הוחזר מהמטמון עבור תקרית #{IncidentId} - בלי קריאה חדשה ל-AI", incidentId);
             return cachedReport;

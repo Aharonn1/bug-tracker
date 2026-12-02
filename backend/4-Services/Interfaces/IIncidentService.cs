@@ -28,4 +28,6 @@ public interface IIncidentService
     Task<IncidentResponseDto> IngestIncidentAsync(CreateIncidentDto dto, CancellationToken ct = default);
 
     Task MarkAsResolvedAsync(long id, int? restrictToUserId = null, string? resolutionNotes = null, CancellationToken ct = default);
+
+    Task SaveAgentReportAsync(long incidentId, string report, CancellationToken ct = default);
 }

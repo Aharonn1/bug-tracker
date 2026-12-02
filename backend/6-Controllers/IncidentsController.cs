@@ -155,6 +155,7 @@ public class IncidentsController(
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DiagnoseWithAgent(
         [FromRoute] long id,
+        [FromQuery] bool force,
         CancellationToken ct)
     {
         var restrictToUserId = currentUserProvider.IsAdminOrAbove ? null : currentUserProvider.UserId;
@@ -188,7 +189,13 @@ public class IncidentsController(
             incident.ResolutionNotes,
             incident.OccurrencesCount,
             incident.LastSeenAt,
-            ct);
+            forceRefresh: force,
+            ct: ct);
+
+        // שומר את הדוח הזה בדיוק באותו מקום שבו נשמר דוח אוטומטי (AutoRcaReport) -
+        // כך שלחיצה חוזרת על "חקור" על התקרית הזו (ראו useAgentDiagnosis.ts)
+        // תציג אותו מיד, בלי לקרוא שוב ל-rcaAgentService בכלל
+        await incidentService.SaveAgentReportAsync(id, report, ct);
 
         return Ok(new
         {

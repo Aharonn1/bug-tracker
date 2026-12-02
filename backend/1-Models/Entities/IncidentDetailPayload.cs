@@ -20,10 +20,17 @@ public class IncidentDetailPayload
 
     public int? ClientCodeLocationLine { get; set; }
 
-    // נכתב אוטומטית ברקע ע"י IncidentService.CreateNewIncidentAsync, רק עבור
-    // תקריות AZURE_PLATFORM_ISSUE חדשות (ראו RcaAgentService) - כך שהדוח כבר
-    // מוכן כשפותחים את התקרית, בלי להמתין ל"חקור עם AI" ידני
+    // "Auto" בשם נשאר מהשימוש המקורי (נכתב ברקע ע"י IncidentService
+    // עבור תקריות AZURE_PLATFORM_ISSUE חדשות, כך שהדוח כבר מוכן כשפותחים
+    // את התקרית) - אבל מאז נהיה גם מקום האחסון הקבוע לדוח האחרון מכל
+    // חקירה *ידנית* ("חקור" בכפתור): ברגע שיש דוח שמור כאן, לחיצה חוזרת
+    // על "חקור" מציגה אותו מיד בלי לשלם שוב ל-AI - רק "חקור מחדש" מפורש
+    // (IncidentsController.DiagnoseWithAgent, force=true) דורס אותו בפועל
     public string? AutoRcaReport { get; set; }
+
+    // מתי הדוח השמור למעלה נוצר בפועל - מוצג למשתמש כ"נבדק לאחרונה ב-..."
+    // ליד כפתור "חקור מחדש", כדי שיידע כמה הדוח עשוי להיות מיושן
+    public DateTime? AutoRcaReportGeneratedAt { get; set; }
 
     [ForeignKey(nameof(IncidentId))]
     public virtual SystemErrorIncident Incident { get; set; } = null!;

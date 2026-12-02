@@ -411,14 +411,40 @@ public class IncidentService(
                 incident.ResolutionNotes,
                 incident.OccurrencesCount,
                 incident.LastSeenAt,
-                CancellationToken.None);
+                forceRefresh: false,
+                ct: CancellationToken.None);
 
             incident.Details!.AutoRcaReport = report;
+            incident.Details!.AutoRcaReportGeneratedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "כשל בהרצה אוטומטית של סוכן ה-AI עבור תקרית {IncidentId} - התקרית עצמה תקינה, רק בלי דוח אוטומטי", incidentId);
+        }
+    }
+
+    // נקרא מ-IncidentsController.DiagnoseWithAgent אחרי חקירה *ידנית* מוצלחת
+    // (לחיצה על "חקור") - שומר את הדוח באותו שדה בדיוק שבו נשמר דוח אוטומטי
+    // (AutoRcaReport), כדי שלחיצה חוזרת על "חקור" על אותה תקרית תציג אותו
+    // מיד במקום לשלם שוב ל-AI (ראו useAgentDiagnosis.ts בפרונט). כישלון
+    // בשמירה לא אמור להפיל את התגובה למשתמש - הדוח כבר חזר אליו בכל מקרה,
+    // זה רק "בונוס" של חיסכון בפעם הבאה
+    public async Task SaveAgentReportAsync(long incidentId, string report, CancellationToken ct = default)
+    {
+        try
+        {
+            var details = await context.IncidentDetailPayloads
+                .FirstOrDefaultAsync(d => d.IncidentId == incidentId, ct);
+            if (details is null) return;
+
+            details.AutoRcaReport = report;
+            details.AutoRcaReportGeneratedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "כשל בשמירת דוח חקירה ידנית עבור תקרית {IncidentId} - הדוח עדיין הוצג למשתמש, רק לא נשמר לפעם הבאה", incidentId);
         }
     }
 
@@ -487,6 +513,7 @@ public class IncidentService(
             codeLine,
             codeLocationRef,
             AutoRcaReport: i.Details?.AutoRcaReport,
+            AutoRcaReportGeneratedAt: i.Details?.AutoRcaReportGeneratedAt,
             i.Reporters
                 .OrderByDescending(r => r.LastSeenAt)
                 .Select(r => new IncidentReporterDto(r.UserId, r.User.FullName, r.User.Role, r.OccurrenceCount, r.LastSeenAt))
