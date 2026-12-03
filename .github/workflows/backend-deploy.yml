@@ -106,7 +106,7 @@ jobs:
           name: migration-script
 
       - name: Apply migration to production database
-        uses: azure/sql-action@v2.3
+        uses: azure/sql-action@v2.4
         with:
           connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
           path: migration.sql
