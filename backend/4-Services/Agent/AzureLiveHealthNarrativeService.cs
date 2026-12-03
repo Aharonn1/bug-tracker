@@ -174,6 +174,11 @@ public class AzureLiveHealthNarrativeService(
                         "תקלת הרשאות מול ספק ה-AI."),
                     var code when (int)code >= 500 => new AiServiceUnavailableException(
                         "שירות ה-AI החיצוני אינו זמין כרגע."),
+                    // ראו ההערה המקבילה ב-RcaAgentService - Content Filter המובנה של
+                    // Azure OpenAI חוסם 400 לפני שהמודל רץ בכלל, במקום לשפוך JSON גולמי
+                    System.Net.HttpStatusCode.BadRequest when errorBody.Contains("content_filter") =>
+                        new AiServiceUnavailableException(
+                            "הבקשה נחסמה אוטומטית על ידי מנגנון-הסינון המובנה של ספק ה-AI. זו הגנה שפעלה כמתוכנן, לא תקלה במערכת."),
                     _ => new InvalidOperationException($"Azure OpenAI Error ({res.StatusCode}): {errorBody}")
                 };
             }
