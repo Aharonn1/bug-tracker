@@ -15,6 +15,16 @@ export const aiUpdatesService = {
     return res.json();
   },
 
+  async getAll(): Promise<ClaudeCodeDigestDto[]> {
+    const res = await fetch(`${BASE_URL}/all`, {
+      headers: tenantHeaders({ Accept: 'application/json' }),
+    });
+
+    if (res.status === 403) return [];
+    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`כשל בטעינת היסטוריית עדכוני Claude Code (${res.status})`); }
+    return res.json();
+  },
+
   async checkNow(): Promise<ClaudeCodeDigestDto> {
     const res = await fetch(`${BASE_URL}/check-now`, {
       method: 'POST',

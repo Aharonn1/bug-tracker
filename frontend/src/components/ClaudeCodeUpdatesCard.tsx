@@ -47,9 +47,21 @@ export const ClaudeCodeUpdatesCard: React.FC = () => {
           <div style={{ fontSize: '12px', color: colors.textFaint, marginBottom: '6px' }}>
             {digest.dateRangeText} · {digest.weekSlug}
           </div>
-          <div style={{ fontSize: '14px', color: colors.textPrimary, lineHeight: 1.7, marginBottom: '12px' }}>
-            {digest.criticalSummaryHe}
-          </div>
+          {digest.items.length === 0 ? (
+            <div style={{ fontSize: '13px', color: colors.textFaint, marginBottom: '12px' }}>
+              לא חולצו פריטים מהעדכון הזה.
+            </div>
+          ) : (
+            <ul style={{ margin: '0 0 12px', padding: 0, listStyle: 'none' }}>
+              {digest.items.map((item, idx) => (
+                <li key={idx} style={{ fontSize: '14px', color: colors.textPrimary, lineHeight: 1.7, marginBottom: '8px' }}>
+                  <span style={{ fontWeight: 600 }}>{item.name}</span>
+                  {' — '}
+                  <span>{item.description}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <a
             href={digest.sourceUrl}
             target="_blank"

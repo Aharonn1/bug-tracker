@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using MyBackendApi.Data;
@@ -35,6 +36,16 @@ public class ClaudeCodeUpdateCheckerService(
         return latest is null ? null : ToDto(latest);
     }
 
+    // מזין את טבלת-ההיסטוריה המלאה בעמוד ("כל הפריטים שהוזכרו בכל שבוע
+    // שנבדק עד כה") - בניגוד ל-GetLatestAsync שמחזיר רק את השורה האחרונה
+    public async Task<IReadOnlyList<ClaudeCodeDigestDto>> GetAllAsync(CancellationToken ct)
+    {
+        var all = await context.ClaudeCodeDigests
+            .OrderByDescending(d => d.DetectedAt)
+            .ToListAsync(ct);
+        return all.Select(ToDto).ToList();
+    }
+
     public async Task<ClaudeCodeDigestDto?> CheckForUpdatesAsync(CancellationToken ct)
     {
         string markdown;
@@ -67,7 +78,7 @@ public class ClaudeCodeUpdateCheckerService(
             return ToDto(existing);
         }
 
-        var criticalSummary = await SummarizeAsync(entry, ct);
+        var items = await ExtractItemsAsync(entry, ct);
 
         var digest = new ClaudeCodeDigest
         {
@@ -75,7 +86,7 @@ public class ClaudeCodeUpdateCheckerService(
             DateRangeText = entry.DateRangeText,
             BodyText = entry.BodyText,
             SourceUrl = entry.SourceUrl,
-            CriticalSummaryHe = criticalSummary,
+            ItemsJson = JsonSerializer.Serialize(items),
             DetectedAt = DateTime.UtcNow,
         };
         context.ClaudeCodeDigests.Add(digest);
@@ -84,7 +95,7 @@ public class ClaudeCodeUpdateCheckerService(
         return ToDto(digest);
     }
 
-    private async Task<string> SummarizeAsync(ClaudeCodeDigestEntry entry, CancellationToken ct)
+    private async Task<List<ClaudeCodeDigestItem>> ExtractItemsAsync(ClaudeCodeDigestEntry entry, CancellationToken ct)
     {
         var apiKey = configuration["AzureOpenAI:ApiKey"];
         var endpoint = configuration["AzureOpenAI:Endpoint"]?.TrimEnd('/');
@@ -96,17 +107,20 @@ public class ClaudeCodeUpdateCheckerService(
             new JsonObject
             {
                 ["role"] = "system",
-                ["content"] = "אתה עוזר שמסכם לצוות-פיתוח טכני מה החדש והכי משמעותי השבוע בכלי הפיתוח Claude Code, " +
-                    "מתוך טקסט שסופק - ובודק רלוונטיות ישירה לסטאק הספציפי שלנו, לא המלצה גנרית.\n\n" +
+                ["content"] = "אתה עוזר שמחלץ לצוות-פיתוח טכני את כל הפריטים/הפיצ'רים שהוזכרו השבוע בכלי הפיתוח " +
+                    "Claude Code, מתוך טקסט שסופק - ובודק רלוונטיות ישירה לסטאק הספציפי שלנו לכל פריט, לא המלצה גנרית.\n\n" +
                     "הסטאק שלנו: בקאנד .NET 8/ASP.NET Core + React/TypeScript בפרונט, מתארח ב-Azure " +
                     "(App Service + Azure SQL). יש לנו סוכן-AI אחד משלנו (RcaAgentService) מבוסס Azure OpenAI " +
                     "עם function-calling לשני כלים קריאה-בלבד, תיחום-הזרקה, rate-limiting, usage-logging ו-caching - " +
                     "אבל עדיין בלי RAG, בלי eval-suite אוטומטי, ובלי model-routing. אנחנו גם משתמשים ב-Claude Code " +
                     "עצמו (הכלי שהעדכון מתאר) ככלי-הפיתוח של הצוות - שינוי ב-CLI/hooks/subagents/workflow שלו " +
                     "רלוונטי-פיתוח גם אם הוא לא נוגע ב-runtime AI-engineering.\n\n" +
-                    "בחר רק את הפריט הכי קריטי מתוך העדכון (לא רשימה של הכל), וכתוב פסקה קצרה בעברית (2-4 משפטים): " +
-                    "מה זה, ואז במפורש אם ואיך זה רלוונטי לסטאק הספציפי שתואר למעלה - או אם זה לא ממש רלוונטי אלינו " +
-                    "כרגע ולמה לא. בלי להמציא פרטים שלא ניתנו בטקסט."
+                    "זהה את כל הפריטים/הפיצ'רים הנפרדים שמוזכרים בטקסט (לרוב יש פריט-כותרת אחד ועוד כמה פריטים " +
+                    "ב'Also this week') - לא רק את הכי קריטי. עבור כל פריט, כתוב שורה אחת בפורמט המדויק הבא, בלי שום " +
+                    "דבר אחר:\n\n" +
+                    "<שם קצר של הפריט> :: <תיאור בעברית במשפט-שניים: מה זה, ובמפורש אם ואיך זה רלוונטי לסטאק שלנו שתואר למעלה - או שלא, ולמה>\n\n" +
+                    "חובה: שורה אחת לפריט, בלי מספור, בלי תבליטים (bullets), בלי Markdown, בלי שום טקסט נוסף לפני/אחרי/בין השורות - " +
+                    "רק השורות בפורמט הזה, מופרדות בירידת-שורה. בלי להמציא פרטים שלא ניתנו בטקסט."
             },
             new JsonObject
             {
@@ -116,12 +130,39 @@ public class ClaudeCodeUpdateCheckerService(
         };
 
         var response = await CallAzureOpenAiAsync(endpoint!, deployment!, apiVersion, apiKey!, messages, ct);
-        return response["choices"]?[0]?["message"]?["content"]?.GetValue<string>()
-            ?? "לא התקבלה תשובה מהמודל.";
+        var content = response["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? string.Empty;
+        return ParseItems(content);
     }
 
-    private static ClaudeCodeDigestDto ToDto(ClaudeCodeDigest d) =>
-        new(d.WeekSlug, d.DateRangeText, d.CriticalSummaryHe, d.SourceUrl, d.DetectedAt);
+    private static List<ClaudeCodeDigestItem> ParseItems(string content)
+    {
+        var items = new List<ClaudeCodeDigestItem>();
+        foreach (var rawLine in content.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            var separatorIndex = line.IndexOf("::", StringComparison.Ordinal);
+            if (separatorIndex < 0) continue;
+
+            var name = line[..separatorIndex].Trim();
+            var description = line[(separatorIndex + 2)..].Trim();
+            if (name.Length == 0 || description.Length == 0) continue;
+
+            items.Add(new ClaudeCodeDigestItem(name, description));
+        }
+        return items;
+    }
+
+    private static ClaudeCodeDigestDto ToDto(ClaudeCodeDigest d)
+    {
+        var items = string.IsNullOrWhiteSpace(d.ItemsJson)
+            ? new List<ClaudeCodeDigestItem>()
+            : JsonSerializer.Deserialize<List<ClaudeCodeDigestItem>>(d.ItemsJson) ?? new List<ClaudeCodeDigestItem>();
+
+        var itemDtos = items.Select(i => new ClaudeCodeDigestItemDto(i.Name, i.Description)).ToList();
+        return new(d.WeekSlug, d.DateRangeText, itemDtos, d.SourceUrl, d.DetectedAt);
+    }
 
     // זהה לעקרון של AzureHealthNarrativeService.CallAzureOpenAiAsync - כפילות
     // מכוונת (ראו ההערות שם) ולא שיתוף, כדי לא לגעת בקוד בדוק/פרוס. זהו כבר

@@ -1,7 +1,12 @@
+export interface ClaudeCodeDigestItemDto {
+  name: string;
+  description: string;
+}
+
 export interface ClaudeCodeDigestDto {
   weekSlug: string;
   dateRangeText: string;
-  criticalSummaryHe: string;
+  items: ClaudeCodeDigestItemDto[];
   sourceUrl: string;
   detectedAt: string;
 }

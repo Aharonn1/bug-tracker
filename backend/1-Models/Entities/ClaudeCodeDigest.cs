@@ -16,9 +16,15 @@ public class ClaudeCodeDigest
 
     public string BodyText { get; set; } = string.Empty;
 
-    public string CriticalSummaryHe { get; set; } = string.Empty;
+    // JSON-serialized List<ClaudeCodeDigestItem> - כל הפריטים/הפיצ'רים
+    // שהוזכרו באותו שבוע (לא רק הפריט הכי קריטי, כמו שהיה קודם ב-
+    // CriticalSummaryHe), כל אחד עם שם קצר והסבר-עברית שכולל גם רלוונטיות
+    // לסטאק שלנו
+    public string ItemsJson { get; set; } = string.Empty;
 
     public string SourceUrl { get; set; } = string.Empty;
 
     public DateTime DetectedAt { get; set; }
 }
+
+public record ClaudeCodeDigestItem(string Name, string Description);

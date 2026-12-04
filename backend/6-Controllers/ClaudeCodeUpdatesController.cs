@@ -27,6 +27,18 @@ public class ClaudeCodeUpdatesController(
         return latest is null ? NoContent() : Ok(latest);
     }
 
+    [HttpGet("all")]
+    public async Task<IActionResult> GetAll(CancellationToken ct)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול לצפות בעדכוני Claude Code" });
+        }
+
+        var all = await checkerService.GetAllAsync(ct);
+        return Ok(all);
+    }
+
     [HttpPost("check-now")]
     [EnableRateLimiting("ai-investigate")]
     public async Task<IActionResult> CheckNow(CancellationToken ct)

@@ -1,6 +1,7 @@
 import React from 'react';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { ClaudeCodeUpdatesCard } from '../components/ClaudeCodeUpdatesCard';
+import { ClaudeCodeUpdatesHistoryTable } from '../components/ClaudeCodeUpdatesHistoryTable';
 import { AiEngineeringScheduleCard } from '../components/AiEngineeringScheduleCard';
 
 // עמוד SiteAdmin-בלבד - "חוברת מהנדס AI": גם עדכוני כלי-הפיתוח (Claude Code)
@@ -15,6 +16,7 @@ export const AiEngineeringUpdatesPage: React.FC = () => (
 
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       <ClaudeCodeUpdatesCard />
+      <ClaudeCodeUpdatesHistoryTable />
       <AiEngineeringScheduleCard />
     </div>
   </section>
