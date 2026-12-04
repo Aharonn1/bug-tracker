@@ -4,7 +4,7 @@ import { UserRole, isAdminOrAbove } from '../types/auth.types';
 import { colors } from '../styles/theme';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
-export type DashboardView = 'incidents' | 'bugs' | 'new-bug' | 'network-diagnostics' | 'about' | 'azure-health' | 'security' | 'offices' | 'login-security';
+export type DashboardView = 'incidents' | 'bugs' | 'new-bug' | 'network-diagnostics' | 'about' | 'azure-health' | 'security' | 'offices' | 'login-security' | 'ai-updates';
 
 interface NavbarProps {
   currentView: DashboardView;
@@ -67,6 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
     { view: 'offices', label: 'סקירת משרדים', adminOnly: true, badge: <NavCountBadge count={officesOpenCount} /> },
     { view: 'new-bug', label: '+ דיווח תקלה חדשה', adminOnly: false },
     { view: 'azure-health', label: 'בריאות תשתית Azure', adminOnly: true },
+    { view: 'ai-updates', label: 'עדכוני Claude Code', adminOnly: true },
   ];
 
   return (

@@ -34,6 +34,9 @@ public class AppDbContext(
     // אותה סיבה שוב - לוג תפעולי חוצה-לקוחות (ראו הסבר ב-DeploymentRecord)
     public DbSet<DeploymentRecord> DeploymentRecords => Set<DeploymentRecord>();
 
+    // אותה סיבה שוב - מידע חוצה-לקוחות (ראו הסבר ב-ClaudeCodeDigest)
+    public DbSet<ClaudeCodeDigest> ClaudeCodeDigests => Set<ClaudeCodeDigest>();
+
     // חשוף כ-property על ה-Context עצמו (ולא כקריאה ישירה ל-tenantProvider בתוך ה-lambda)
     // כי כך EF Core יודע לתרגם את ה-Global Query Filter למשתנה שמוערך בזמן ריצת השאילתה
     public string CurrentTenantId => tenantProvider.TenantId;

@@ -1,0 +1,190 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using MyBackendApi.Data;
+using MyBackendApi.Exceptions;
+using MyBackendApi.Models.DTOs.AiUpdates;
+using MyBackendApi.Models.Entities;
+
+namespace MyBackendApi.Services.Agent;
+
+// בודק אם יש שבוע-עדכון חדש בדף "What's New" הרשמי של Claude Code
+// (code.claude.com) שעוד לא נראה, ואם כן - מפיק ממנו תקציר-עברית של
+// הפריט הכי קריטי/רלוונטי לצוות ושומר לצמיתות (WeekSlug כמפתח). בכוונה
+// אין כאן "forceRefresh" שמחייב AI מחדש על שבוע שכבר נראה - בניגוד
+// ל-AutoRcaReport/AzureHealthNarrative (שם יש סיבה אמיתית לרצות "תשובה
+// טרייה" על אותה תקופה), כאן "השבוע כבר נבדק" פירושו שאין שום דבר חדש
+// לסכם, ואין טעם לשלם שוב ל-AI על אותו טקסט בדיוק
+public class ClaudeCodeUpdateCheckerService(
+    AppDbContext context,
+    IConfiguration configuration,
+    ILogger<ClaudeCodeUpdateCheckerService> logger,
+    IHttpClientFactory httpClientFactory)
+{
+    private const string WhatsNewUrl = "https://code.claude.com/docs/en/whats-new.md";
+    private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan AiRequestTimeout = TimeSpan.FromSeconds(25);
+
+    private readonly HttpClient _httpClient = httpClientFactory.CreateClient();
+
+    public async Task<ClaudeCodeDigestDto?> GetLatestAsync(CancellationToken ct)
+    {
+        var latest = await context.ClaudeCodeDigests
+            .OrderByDescending(d => d.DetectedAt)
+            .FirstOrDefaultAsync(ct);
+        return latest is null ? null : ToDto(latest);
+    }
+
+    public async Task<ClaudeCodeDigestDto?> CheckForUpdatesAsync(CancellationToken ct)
+    {
+        string markdown;
+        using (var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            timeoutCts.CancelAfter(FetchTimeout);
+            try
+            {
+                markdown = await _httpClient.GetStringAsync(WhatsNewUrl, timeoutCts.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "כשל בשליפת דף What's New של Claude Code");
+                return await GetLatestAsync(ct);
+            }
+        }
+
+        var entry = ClaudeCodeDigestParser.ParseLatestEntry(markdown);
+        if (entry is null)
+        {
+            logger.LogWarning("לא ניתן היה לפרש את דף What's New של Claude Code - ייתכן שהפורמט באתר השתנה");
+            return await GetLatestAsync(ct);
+        }
+
+        var existing = await context.ClaudeCodeDigests.FirstOrDefaultAsync(d => d.WeekSlug == entry.WeekSlug, ct);
+        if (existing is not null)
+        {
+            // כבר ראינו את השבוע הזה - אין משהו חדש לדווח עליו, ואין סיבה
+            // לשלם שוב ל-AI על אותו טקסט
+            return ToDto(existing);
+        }
+
+        var criticalSummary = await SummarizeAsync(entry, ct);
+
+        var digest = new ClaudeCodeDigest
+        {
+            WeekSlug = entry.WeekSlug,
+            DateRangeText = entry.DateRangeText,
+            BodyText = entry.BodyText,
+            SourceUrl = entry.SourceUrl,
+            CriticalSummaryHe = criticalSummary,
+            DetectedAt = DateTime.UtcNow,
+        };
+        context.ClaudeCodeDigests.Add(digest);
+        await context.SaveChangesAsync(ct);
+
+        return ToDto(digest);
+    }
+
+    private async Task<string> SummarizeAsync(ClaudeCodeDigestEntry entry, CancellationToken ct)
+    {
+        var apiKey = configuration["AzureOpenAI:ApiKey"];
+        var endpoint = configuration["AzureOpenAI:Endpoint"]?.TrimEnd('/');
+        var deployment = configuration["AzureOpenAI:DeploymentName"];
+        var apiVersion = configuration["AzureOpenAI:ApiVersion"] ?? "2024-06-01";
+
+        var messages = new JsonArray
+        {
+            new JsonObject
+            {
+                ["role"] = "system",
+                ["content"] = "אתה עוזר שמסכם לצוות-פיתוח טכני (עובד ב-.NET, בונה סוכני-AI מעל Azure OpenAI) " +
+                    "מה החדש והכי משמעותי השבוע בכלי הפיתוח Claude Code, מתוך טקסט שסופק. בחר רק את הפריט " +
+                    "הכי קריטי/רלוונטי לצוות כזה - לא רשימה של הכל. משפט או שניים בעברית, קצר וממוקד, בלי להמציא פרטים שלא ניתנו."
+            },
+            new JsonObject
+            {
+                ["role"] = "user",
+                ["content"] = $"{entry.DateRangeText}\n\n{entry.BodyText}"
+            }
+        };
+
+        var response = await CallAzureOpenAiAsync(endpoint!, deployment!, apiVersion, apiKey!, messages, ct);
+        return response["choices"]?[0]?["message"]?["content"]?.GetValue<string>()
+            ?? "לא התקבלה תשובה מהמודל.";
+    }
+
+    private static ClaudeCodeDigestDto ToDto(ClaudeCodeDigest d) =>
+        new(d.WeekSlug, d.DateRangeText, d.CriticalSummaryHe, d.SourceUrl, d.DetectedAt);
+
+    // זהה לעקרון של AzureHealthNarrativeService.CallAzureOpenAiAsync - כפילות
+    // מכוונת (ראו ההערות שם) ולא שיתוף, כדי לא לגעת בקוד בדוק/פרוס. זהו כבר
+    // השירות הרביעי עם אותו מימוש בדיוק - בדיוק נקודת-המעבר שתועדה שם כ"שווה
+    // לשקול חילוץ אמיתי אם זה יצטבר לשירות רביעי"
+    private async Task<JsonObject> CallAzureOpenAiAsync(
+        string endpoint, string deployment, string apiVersion, string apiKey, JsonArray messages, CancellationToken ct)
+    {
+        var payload = new JsonObject
+        {
+            ["messages"] = messages.DeepClone(),
+            ["temperature"] = 0.2
+        };
+
+        var requestUri = $"{endpoint}/openai/deployments/{deployment}/chat/completions?api-version={apiVersion}";
+
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(AiRequestTimeout);
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, requestUri)
+            {
+                Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json")
+            };
+            req.Headers.Add("api-key", apiKey);
+
+            HttpResponseMessage res;
+            try
+            {
+                res = await _httpClient.SendAsync(req, timeoutCts.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new AiServiceUnavailableException(
+                    $"הבקשה ל-AI ארכה יותר מ-{AiRequestTimeout.TotalSeconds:0} שניות ובוטלה. נסה שוב.");
+            }
+
+            using (res)
+            {
+                if (res.IsSuccessStatusCode)
+                {
+                    var jsonStr = await res.Content.ReadAsStringAsync(ct);
+                    return JsonNode.Parse(jsonStr)!.AsObject();
+                }
+
+                var isRetryable = res.StatusCode == System.Net.HttpStatusCode.TooManyRequests || (int)res.StatusCode >= 500;
+                if (isRetryable && attempt == 1)
+                {
+                    var retryAfter = res.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
+                    await Task.Delay(retryAfter, ct);
+                    continue;
+                }
+
+                var errorBody = await res.Content.ReadAsStringAsync(ct);
+                throw res.StatusCode switch
+                {
+                    System.Net.HttpStatusCode.TooManyRequests => new AiServiceUnavailableException(
+                        "שירות ה-AI עמוס כרגע. מומלץ לנסות שוב בעוד דקה."),
+                    System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden => new AiServiceUnavailableException(
+                        "תקלת הרשאות מול ספק ה-AI."),
+                    var code when (int)code >= 500 => new AiServiceUnavailableException(
+                        "שירות ה-AI החיצוני אינו זמין כרגע."),
+                    System.Net.HttpStatusCode.BadRequest when errorBody.Contains("content_filter") =>
+                        new AiServiceUnavailableException(
+                            "הבקשה נחסמה אוטומטית על ידי מנגנון-הסינון המובנה של ספק ה-AI. זו הגנה שפעלה כמתוכנן, לא תקלה במערכת."),
+                    _ => new InvalidOperationException($"Azure OpenAI Error ({res.StatusCode}): {errorBody}")
+                };
+            }
+        }
+
+        throw new AiServiceUnavailableException("שירות ה-AI החיצוני אינו זמין כרגע.");
+    }
+}

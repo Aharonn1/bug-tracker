@@ -34,6 +34,7 @@ const NetworkDiagnosticsPage = lazy(() => import('./pages/NetworkDiagnosticsPage
 const SecurityTrustPage = lazy(() => import('./pages/SecurityTrustPage'));
 const OfficesOverviewPage = lazy(() => import('./pages/OfficesOverviewPage'));
 const LoginSecurityPage = lazy(() => import('./pages/LoginSecurityPage'));
+const AiEngineeringUpdatesPage = lazy(() => import('./pages/AiEngineeringUpdatesPage'));
 
 const PageLoadingFallback: React.FC = () => (
   <div style={{ padding: '40px', textAlign: 'center', color: colors.textMuted }}>
@@ -237,6 +238,8 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
           )}
 
           {currentView === 'network-diagnostics' && <NetworkDiagnosticsPage />}
+
+          {currentView === 'ai-updates' && <AiEngineeringUpdatesPage />}
         </Suspense>
       </main>
     </div>

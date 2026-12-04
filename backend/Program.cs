@@ -373,6 +373,11 @@ builder.Services.AddScoped<IRcaAgentService, RcaAgentService>();
 builder.Services.AddScoped<AzureHealthNarrativeService>();
 builder.Services.AddScoped<AzureLiveHealthNarrativeService>();
 
+// בדיקה יומית ברקע אם יש שבוע-עדכון חדש ב-Claude Code (code.claude.com/
+// docs/en/whats-new.md) - ראו ClaudeCodeUpdateCheckWorker/ClaudeCodeUpdateCheckerService
+builder.Services.AddScoped<ClaudeCodeUpdateCheckerService>();
+builder.Services.AddHostedService<ClaudeCodeUpdateCheckWorker>();
+
 // ==========================================
 // 7. HSTS - תצורה מפורשת
 // ==========================================

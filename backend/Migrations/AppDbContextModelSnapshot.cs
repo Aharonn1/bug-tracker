@@ -167,6 +167,36 @@ namespace MyBackendApi.Migrations
                     b.ToTable("BugReports");
                 });
 
+            modelBuilder.Entity("MyBackendApi.Models.Entities.ClaudeCodeDigest", b =>
+                {
+                    b.Property<string>("WeekSlug")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("BodyText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CriticalSummaryHe")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DateRangeText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("DetectedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SourceUrl")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("WeekSlug");
+
+                    b.ToTable("ClaudeCodeDigests", (string)null);
+                });
+
             modelBuilder.Entity("MyBackendApi.Models.Entities.DeploymentRecord", b =>
                 {
                     b.Property<long>("Id")
