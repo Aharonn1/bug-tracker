@@ -636,6 +636,9 @@ namespace MyBackendApi.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("RestrictedToAiBooklet")
+                        .HasColumnType("bit");
+
                     b.Property<byte>("Role")
                         .HasColumnType("tinyint");
 
@@ -669,6 +672,7 @@ namespace MyBackendApi.Migrations
                             FullName = "אהרון הלוי",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)3,
                             TenantId = "default-tenant"
                         },
@@ -681,6 +685,7 @@ namespace MyBackendApi.Migrations
                             FullName = "נועה כהן",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)2,
                             TenantId = "halevy-mizrahi-law"
                         },
@@ -693,6 +698,7 @@ namespace MyBackendApi.Migrations
                             FullName = "איתי מזרחי",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "halevy-mizrahi-law"
                         },
@@ -705,6 +711,7 @@ namespace MyBackendApi.Migrations
                             FullName = "שירה בן-דוד",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "halevy-mizrahi-law"
                         },
@@ -717,6 +724,7 @@ namespace MyBackendApi.Migrations
                             FullName = "דנה כהן-גולד",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)2,
                             TenantId = "cohen-gold-law"
                         },
@@ -729,6 +737,7 @@ namespace MyBackendApi.Migrations
                             FullName = "יואב שפירא",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "cohen-gold-law"
                         },
@@ -741,6 +750,7 @@ namespace MyBackendApi.Migrations
                             FullName = "מיכל אברהם",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "cohen-gold-law"
                         },
@@ -753,6 +763,7 @@ namespace MyBackendApi.Migrations
                             FullName = "רון פרידמן",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "cohen-gold-law"
                         },
@@ -765,6 +776,7 @@ namespace MyBackendApi.Migrations
                             FullName = "טל נחמיאס",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "cohen-gold-law"
                         },
@@ -777,6 +789,7 @@ namespace MyBackendApi.Migrations
                             FullName = "עומר מזרחי",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)2,
                             TenantId = "mizrahi-partners"
                         },
@@ -789,6 +802,7 @@ namespace MyBackendApi.Migrations
                             FullName = "ליאת גבאי",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "mizrahi-partners"
                         },
@@ -801,6 +815,7 @@ namespace MyBackendApi.Migrations
                             FullName = "אסף ביטון",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "mizrahi-partners"
                         },
@@ -813,6 +828,7 @@ namespace MyBackendApi.Migrations
                             FullName = "הדר שלום",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "mizrahi-partners"
                         },
@@ -825,6 +841,7 @@ namespace MyBackendApi.Migrations
                             FullName = "גיל אוחיון",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "mizrahi-partners"
                         },
@@ -837,6 +854,7 @@ namespace MyBackendApi.Migrations
                             FullName = "רותם בן-עמי",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)2,
                             TenantId = "ben-ami-legal"
                         },
@@ -849,6 +867,7 @@ namespace MyBackendApi.Migrations
                             FullName = "שחר לוין",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "ben-ami-legal"
                         },
@@ -861,6 +880,7 @@ namespace MyBackendApi.Migrations
                             FullName = "נטע ישראלי",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "ben-ami-legal"
                         },
@@ -873,6 +893,7 @@ namespace MyBackendApi.Migrations
                             FullName = "אור צוקרמן",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "ben-ami-legal"
                         },
@@ -885,6 +906,7 @@ namespace MyBackendApi.Migrations
                             FullName = "ספיר חדד",
                             IsActive = true,
                             PasswordHash = "AQAAAAIAAYagAAAAEC1Wb2k1xvIBk3h4pb0eY5gJy8M01dZhT4WIsY+Wl1WfPZBZi+jUD6S7nz0/Ml9YVg==",
+                            RestrictedToAiBooklet = false,
                             Role = (byte)1,
                             TenantId = "ben-ami-legal"
                         });

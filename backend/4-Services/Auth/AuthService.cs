@@ -431,6 +431,6 @@ public class AuthService(
         return new AuthResponseDto(
             tokenString,
             expiresAt,
-            new UserResponseDto(user.Id, user.FullName, user.Email, user.Role));
+            new UserResponseDto(user.Id, user.FullName, user.Email, user.Role, user.RestrictedToAiBooklet));
     }
 }

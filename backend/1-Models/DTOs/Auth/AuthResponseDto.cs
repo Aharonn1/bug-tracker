@@ -6,7 +6,8 @@ public record UserResponseDto(
     int Id,
     string FullName,
     string Email,
-    UserRole Role
+    UserRole Role,
+    bool RestrictedToAiBooklet
 );
 
 public record AuthResponseDto(

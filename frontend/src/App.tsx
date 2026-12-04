@@ -140,7 +140,12 @@ const AuthGate: React.FC = () => {
 };
 
 const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, onLogout }) => {
-  const [currentView, setCurrentView] = useState<DashboardView>('incidents');
+  // חשבונות-תצוגה ייעודיים (ראו Navbar.tsx) לא רואים בכלל את טאב התקריות
+  // בניווט - אם היו נוחתים עליו כברירת-מחדל הם היו מול עמוד-תוכן בלי שום
+  // כפתור-ניווט רלוונטי להם
+  const [currentView, setCurrentView] = useState<DashboardView>(
+    user.restrictedToAiBooklet ? 'ai-updates' : 'incidents'
+  );
 
   const {
     incidents,

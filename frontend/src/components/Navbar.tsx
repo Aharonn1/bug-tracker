@@ -70,6 +70,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
     { view: 'ai-updates', label: 'חוברת מהנדס AI', adminOnly: true },
   ];
 
+  // חשבונות-תצוגה ייעודיים (כמו "חוברת מהנדס AI") - רואים אך-ורק את הטאב
+  // הזה, גם שיש להם הרשאת SiteAdmin (ההרשאה היחידה שחושפת אותו בכלל). בלי
+  // זה, חשבון כזה היה רואה גם את שאר טאבי-הניהול שלא רלוונטיים למטרתו
+  const visibleNavItems = user.restrictedToAiBooklet
+    ? navItems.filter((item) => item.view === 'ai-updates')
+    : navItems.filter((item) => !item.adminOnly || user.role === UserRole.SiteAdmin);
+
   return (
     <header style={{
       display: 'flex',
@@ -123,8 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
       </div>
 
       <nav style={{ display: 'flex', gap: '8px', backgroundColor: colors.card, padding: '4px', borderRadius: '10px' }}>
-        {navItems
-          .filter((item) => !item.adminOnly || user.role === UserRole.SiteAdmin)
+        {visibleNavItems
           .map((item) => (
             <button
               key={item.view}
