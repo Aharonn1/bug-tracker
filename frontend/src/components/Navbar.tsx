@@ -67,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
     { view: 'offices', label: 'סקירת משרדים', adminOnly: true, badge: <NavCountBadge count={officesOpenCount} /> },
     { view: 'new-bug', label: '+ דיווח תקלה חדשה', adminOnly: false },
     { view: 'azure-health', label: 'בריאות תשתית Azure', adminOnly: true },
-    { view: 'ai-updates', label: 'עדכוני Claude Code', adminOnly: true },
+    { view: 'ai-updates', label: 'חוברת מהנדס AI', adminOnly: true },
   ];
 
   return (
