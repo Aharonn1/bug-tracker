@@ -1,80 +1,144 @@
 import React from 'react';
 import { useClaudeCodeDigest } from '../hooks/useClaudeCodeDigest';
-import { colors } from '../styles/theme';
+import { colors, radius, spacing } from '../styles/theme';
 import { Card } from './ui/Card';
 
-// כרטיס-מידע: מה החדש והכי קריטי ב-Claude Code (כלי-הפיתוח של הצוות),
-// לפי הדף הרשמי code.claude.com/docs/en/whats-new.md. בדיקה אוטומטית רצה
-// פעם ביום ברקע (ClaudeCodeUpdateCheckWorker) - "בדוק עכשיו" רק דוחף את
-// הבדיקה הבאה להתבצע מיד
+// כרטיס "הכתבה הראשית" - השבוע האחרון שנבדק, בעיצוב דמוי-יומן/עיתון: מסגרת
+// עליונה צבעונית, תאריך בולט, וכל תכונה כ"רשומה" נפרדת עם פס-הדגשה בצד
+// (לא עוד רשימת-תבליטים שטוחה). הנתונים זהים למה שהיה - זה רק עיצוב
 export const ClaudeCodeUpdatesCard: React.FC = () => {
   const { digest, isLoading, error, checkNow, isChecking, checkError } = useClaudeCodeDigest();
 
   return (
-    <Card
-      title="מה חדש ב-Claude Code"
-      action={
+    <Card padded={false} style={{ overflow: 'hidden' }}>
+      <div
+        style={{
+          background: 'linear-gradient(135deg, rgba(124,58,237,0.16), rgba(56,189,248,0.1))',
+          borderBottom: `1px solid ${colors.border}`,
+          padding: `${spacing.lg} ${spacing.xl}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.md,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div>
+          <div
+            style={{
+              fontSize: '10.5px',
+              fontWeight: 800,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              color: colors.violet,
+              marginBottom: '4px',
+            }}
+          >
+            📰 יומן Claude Code
+          </div>
+          <div style={{ fontSize: '15px', fontWeight: 800, color: colors.textPrimary }}>
+            מה חדש בכלי-הפיתוח של הצוות
+          </div>
+        </div>
         <button
           onClick={checkNow}
           disabled={isChecking}
           style={{
-            padding: '6px 14px',
-            borderRadius: '8px',
-            border: `1px solid ${colors.border}`,
-            backgroundColor: 'transparent',
-            color: isChecking ? colors.textFaint : colors.textMuted,
-            fontSize: '12px',
+            padding: '7px 16px',
+            borderRadius: radius.md,
+            border: 'none',
+            background: isChecking ? colors.border : 'linear-gradient(135deg, #7c3aed, #2563eb)',
+            color: '#fff',
+            fontSize: '12.5px',
+            fontWeight: 700,
             cursor: isChecking ? 'default' : 'pointer',
           }}
         >
-          {isChecking ? 'בודק...' : 'בדוק עכשיו'}
+          {isChecking ? 'בודק...' : '🔍 בדוק עכשיו'}
         </button>
-      }
-    >
-      {error && <div style={{ color: colors.dangerSoft, fontSize: '13px' }}>{error}</div>}
-      {checkError && <div style={{ color: colors.dangerSoft, fontSize: '12px', marginBottom: '10px' }}>{checkError}</div>}
+      </div>
 
-      {!error && isLoading && <div style={{ color: colors.textFaint, fontSize: '13px' }}>טוען...</div>}
+      <div style={{ padding: `${spacing.lg} ${spacing.xl}` }}>
+        {error && <div style={{ color: colors.dangerSoft, fontSize: '13px' }}>{error}</div>}
+        {checkError && <div style={{ color: colors.dangerSoft, fontSize: '12px', marginBottom: '10px' }}>{checkError}</div>}
 
-      {!error && !isLoading && !digest && (
-        <div style={{ color: colors.textFaint, fontSize: '13px' }}>
-          עוד לא בוצעה בדיקה - לחץ "בדוק עכשיו" כדי לשלוף את העדכון האחרון.
-        </div>
-      )}
+        {!error && isLoading && <div style={{ color: colors.textFaint, fontSize: '13px' }}>טוען...</div>}
 
-      {digest && (
-        <>
-          <div style={{ fontSize: '12px', color: colors.textFaint, marginBottom: '6px' }}>
-            {digest.dateRangeText} · {digest.weekSlug}
+        {!error && !isLoading && !digest && (
+          <div style={{ color: colors.textFaint, fontSize: '13px' }}>
+            עוד לא בוצעה בדיקה - לחץ "בדוק עכשיו" כדי לשלוף את העדכון האחרון.
           </div>
-          {digest.items.length === 0 ? (
-            <div style={{ fontSize: '13px', color: colors.textFaint, marginBottom: '12px' }}>
-              לא חולצו פריטים מהעדכון הזה.
+        )}
+
+        {digest && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: spacing.sm, marginBottom: spacing.md, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '20px', fontWeight: 800, color: colors.textPrimary }}>
+                {digest.dateRangeText}
+              </span>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: colors.accentSoft,
+                  background: 'rgba(56,189,248,0.12)',
+                  padding: '2px 10px',
+                  borderRadius: '999px',
+                }}
+              >
+                {digest.weekSlug}
+              </span>
             </div>
-          ) : (
-            <ul style={{ margin: '0 0 12px', padding: 0, listStyle: 'none' }}>
-              {digest.items.map((item, idx) => (
-                <li key={idx} style={{ fontSize: '14px', color: colors.textPrimary, lineHeight: 1.7, marginBottom: '8px' }}>
-                  <span style={{ fontWeight: 600 }}>{item.name}</span>
-                  {' — '}
-                  <span>{item.description}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <a
-            href={digest.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-            style={{ fontSize: '12px', color: colors.accentSoft }}
-          >
-            הדיגסט המלא באתר הרשמי ←
-          </a>
-          <div style={{ fontSize: '11px', color: colors.textFaint, marginTop: '14px' }}>
-            נבדק לאחרונה: {new Date(digest.detectedAt).toLocaleString('he-IL')} · בדיקה אוטומטית רצה פעם ביום
-          </div>
-        </>
-      )}
+
+            {digest.items.length === 0 ? (
+              <div style={{ fontSize: '13px', color: colors.textFaint, marginBottom: spacing.md }}>
+                לא חולצו פריטים מהעדכון הזה.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm, marginBottom: spacing.lg }}>
+                {digest.items.map((item, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      borderInlineStart: `3px solid ${colors.violet}`,
+                      background: colors.surface,
+                      borderRadius: `0 ${radius.md} ${radius.md} 0`,
+                      padding: '10px 14px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'inline-block',
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        color: colors.textPrimary,
+                        background: colors.cardHover,
+                        padding: '2px 9px',
+                        borderRadius: radius.sm,
+                        marginBottom: '6px',
+                      }}
+                    >
+                      {item.name}
+                    </div>
+                    <div style={{ fontSize: '13.5px', color: colors.textSecondary, lineHeight: 1.7 }}>
+                      {item.description}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ borderTop: `1px dashed ${colors.borderSubtle}`, paddingTop: spacing.sm, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm }}>
+              <a href={digest.sourceUrl} target="_blank" rel="noreferrer" style={{ fontSize: '12px', color: colors.accentSoft }}>
+                הדיגסט המלא באתר הרשמי ←
+              </a>
+              <span style={{ fontSize: '11px', color: colors.textFaint }}>
+                נבדק לאחרונה: {new Date(digest.detectedAt).toLocaleString('he-IL')} · בדיקה אוטומטית פעם ביום
+              </span>
+            </div>
+          </>
+        )}
+      </div>
     </Card>
   );
 };
