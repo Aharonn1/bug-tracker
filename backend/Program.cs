@@ -15,6 +15,7 @@ using MyBackendApi.Services.Core;
 using MyBackendApi.Services.Deduplication;
 using MyBackendApi.Services.Diagnostics;
 using MyBackendApi.Services.Interfaces;
+using MyBackendApi.Services.Mcp;
 using MyBackendApi.Services.Notifications;
 using MyBackendApi.Services.Plugins;
 using MyBackendApi.Services.Queues;
@@ -136,6 +137,23 @@ builder.Services.AddRateLimiter(options =>
             PermitLimit = 20,
             Window = TimeSpan.FromMinutes(5),
             SegmentsPerWindow = 2,
+            QueueLimit = 0,
+        }));
+
+    // כלי MCP (ראו סעיף 8 למטה) - במתכוון *לא* משתמשים ב-"ai-investigate" כאן:
+    // המגבלה החמורה שם קיימת כי כל קריאה שם עולה כסף אמיתי ב-Azure OpenAI.
+    // קריאת כלי MCP היא שליפת-מידע בלבד (שאילתת SQL רגילה) - ה-AI שבאמת
+    // "עולה כסף" הוא עוזר ה-AI *של הלקוח* (Claude/ChatGPT וכו'), לא שלנו, אז
+    // אין כאן שיקול עלות-לקריאה בכלל, רק הגנת עומס-שרת רגילה. 60 בקשות בדקה
+    // למשתמש מאומת נדיב מספיק לשיחה טבעית עם עוזר AI (שאלה-תשובה, אולי כמה
+    // כלים ברצף לכל שאלה) בלי לפתוח פתח לשימוש-לרעה (למשל לופ שמריץ את הכלי
+    // הזה אלפי פעמים בדקה כניסיון לסקור/לגרד את כל נתוני הלקוח)
+    options.AddPolicy("mcp-tools", ctx =>
+        RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            SegmentsPerWindow = 4,
             QueueLimit = 0,
         }));
 });
@@ -398,6 +416,32 @@ builder.Services.AddHsts(options =>
     options.Preload = true;
 });
 
+// ==========================================
+// 8. שרת MCP (Model Context Protocol) - שלב 1 מתוך 2. מאפשר לעוזר AI חיצוני
+// של הלקוח (Claude, ChatGPT וכו', מחובר כ-"custom connector") לשאול שאלות
+// על התקריות של המשרד שלו, קריאה-בלבד (ראו IncidentMcpTools - אין שום כלי
+// כותב/משנה נתונים בשלב הזה, בכוונה).
+//
+// אימות: *אין* מערכת הזדהות חדשה כאן. ה-endpoint ש-MapMcp יוצר למטה הוא
+// endpoint רגיל לכל דבר באותו Pipeline כמו כל Controller - .RequireAuthorization()
+// (בפייפליין למטה) אוכף את אותו JWT Bearer שכל שאר ה-API הזה כבר דורש.
+// הלקוח מדביק טוקן JWT קיים כ-Bearer token בהגדרת ה-connector בצד עוזר ה-AI -
+// ידני/טכני בכוונה לשלב 1 הזה. שלב 2 (עתידי, לא בהיקף הזה) יחליף את זה
+// ב-OAuth2+PKCE מול Microsoft Entra ID לחיבור "לחיצה אחת" בלי להדביק טוקן ידנית.
+//
+// בידוד הלקוחות: "מגיע בחינם" מה-Global Query Filter הקיים ב-AppDbContext
+// (ראו הערה מלאה ב-IncidentMcpTools) - בלי שום קוד בידוד נוסף/ייעודי ל-MCP.
+//
+// Stateless=true: כל קריאת כלי היא בקשת HTTP POST עצמאית (בלי session
+// מצב-שרת בין קריאות) - תואם לאופי ה-API הזה (Stateless מעצם הגדרתו, כל
+// Controller אחר כבר כך), ופשוט יותר לתפעול/scale-out מול session-based
+builder.Services.AddScoped<McpAuditLogger>();
+builder.Services.AddScoped<IncidentMcpTools>();
+
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithTools<IncidentMcpTools>();
+
 var app = builder.Build();
 
 // מתחיל ניקוז מסודר של תור התקריות (IncidentChannelQueue) כשהכיבוי מתחיל -
@@ -500,6 +544,14 @@ app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// MapMcp חייב לבוא *אחרי* UseAuthentication/UseAuthorization (ראו סעיף 8
+// למעלה) - אחרת ה-middleware שמאכלס את ה-JWT claims על HttpContext.User
+// (שה-Global Query Filter של ה-Tenant תלוי בו) עדיין לא רץ כש-המזמין מגיע
+// ל-endpoint. RequireRateLimiting("mcp-tools") - ראו ההערה המלאה על המדיניות
+// הזו בסעיף 0.5 למעלה (לא "ai-investigate": שם עולה כסף אמיתי ב-Azure OpenAI
+// לכל קריאה, כאן זו שליפת-מידע רגילה)
+app.MapMcp("/mcp").RequireAuthorization().RequireRateLimiting("mcp-tools");
 
 // GET/HEAD / ללא זה מחזיר 404 עם גוף ריק וללא Content-Type - מספיק חריג בשביל
 // לגרום לכלי סריקה חיצוניים (כמו Mozilla HTTP Observatory) להיכשל לגמרי

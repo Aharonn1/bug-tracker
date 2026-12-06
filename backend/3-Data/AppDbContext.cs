@@ -37,6 +37,10 @@ public class AppDbContext(
     // אותה סיבה שוב - מידע חוצה-לקוחות (ראו הסבר ב-ClaudeCodeDigest)
     public DbSet<ClaudeCodeDigest> ClaudeCodeDigests => Set<ClaudeCodeDigest>();
 
+    // יומן ביקורת לקריאות כלי MCP - בניגוד לכל היומנים התפעוליים למעלה,
+    // זה *כן* מקבל HasQueryFilter למטה (ראו הסבר מלא ב-McpToolCallLog)
+    public DbSet<McpToolCallLog> McpToolCallLogs => Set<McpToolCallLog>();
+
     // חשוף כ-property על ה-Context עצמו (ולא כקריאה ישירה ל-tenantProvider בתוך ה-lambda)
     // כי כך EF Core יודע לתרגם את ה-Global Query Filter למשתנה שמוערך בזמן ריצת השאילתה
     public string CurrentTenantId => tenantProvider.TenantId;
@@ -75,5 +79,10 @@ public class AppDbContext(
         // (AuthService) חייבת להשתמש ב-IgnoreQueryFilters אם היא רצה בלי בקשת
         // HTTP פעילה (כרגע אינה, כך שאין בכך צורך)
         modelBuilder.Entity<User>().HasQueryFilter(u => u.TenantId == CurrentTenantId || CurrentUserIsSiteAdmin);
+
+        // יומן קריאות-כלי-MCP - מבודד-לקוח כמו הישויות העסקיות למעלה (לא
+        // חוצה-לקוחות כמו FailedIncidentIngestion/AzureAlertOccurrence),
+        // ראו הסבר מלא ב-McpToolCallLog
+        modelBuilder.Entity<McpToolCallLog>().HasQueryFilter(l => l.TenantId == CurrentTenantId || CurrentUserIsSiteAdmin);
     }
 }

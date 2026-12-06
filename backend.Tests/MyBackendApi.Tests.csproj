@@ -10,6 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- גרסה תואמת בדיוק ל-Microsoft.EntityFrameworkCore שב-MyBackendApi.csproj (8.0.8) -
+         נדרש כאן כדי לבדוק את IncidentMcpTools מול DbContext אמיתי עם ה-Global Query
+         Filter (TenantId) פעיל בפועל, לא רק מדומה - ראו IncidentMcpToolsTests -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.8" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.6.0" />
     <PackageReference Include="xunit" Version="2.4.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5">
