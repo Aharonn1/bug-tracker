@@ -3,6 +3,7 @@ import { SectionHeader } from '../components/ui/SectionHeader';
 import { ClaudeCodeUpdatesCard } from '../components/ClaudeCodeUpdatesCard';
 import { ClaudeCodeUpdatesHistoryTable } from '../components/ClaudeCodeUpdatesHistoryTable';
 import { AiEngineeringScheduleCard } from '../components/AiEngineeringScheduleCard';
+import { AiThreatMappingTable } from '../components/AiThreatMappingTable';
 
 // עמוד SiteAdmin-בלבד - "חוברת מהנדס AI": גם עדכוני כלי-הפיתוח (Claude Code)
 // שהצוות עובד איתו (נבדק אוטומטית פעם ביום מול הדף הרשמי של אנתרופיק), וגם
@@ -17,6 +18,7 @@ export const AiEngineeringUpdatesPage: React.FC = () => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       <ClaudeCodeUpdatesCard />
       <ClaudeCodeUpdatesHistoryTable />
+      <AiThreatMappingTable />
       <AiEngineeringScheduleCard />
     </div>
   </section>
