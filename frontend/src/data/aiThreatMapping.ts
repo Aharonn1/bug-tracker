@@ -22,9 +22,9 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
   {
     code: 'LLM02',
     category: 'Sensitive Information Disclosure',
-    status: 'partial',
-    statusLabel: 'חלקי',
-    note: 'אין לסוכן שום tool שניגש ל-DB כיום - ייבדק שוב ברגע שתתווסף יכולת-RAG.',
+    status: 'ok',
+    statusLabel: 'עודכן - נבדק',
+    note: 'שרת-MCP (שלב 1) כן ניגש ל-DB - בידוד-tenant נבדק בפועל (IncidentMcpToolsTests), לא רק הונח.',
   },
   {
     code: 'LLM03',
@@ -51,8 +51,8 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
     code: 'LLM06',
     category: 'Excessive Agency',
     status: 'partial',
-    statusLabel: 'נמוך כיום',
-    note: 'רק 2 כלים קריאה-בלבד, מוגבלי-enum. ידרוש סקירה חדשה כשיתווסף כלי-כתיבה.',
+    statusLabel: 'משטח חדש - מכוון-מצומצם',
+    note: 'נוסף שרת-MCP חיצוני (שלב 1) - קריאה-בלבד במכוון, תקרת-תוצאות. ידרוש סקירה חדשה כשיתווסף כלי-כתיבה (ב-MCP או פנימי).',
   },
   {
     code: 'LLM07',
@@ -72,14 +72,14 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
     code: 'LLM09',
     category: 'Misinformation',
     status: 'gap',
-    statusLabel: 'פער פעיל',
-    note: 'אין בדיקה אוטומטית שמוודאת שהסוכן לא מזה - האמון נשען על קורא-אנושי בלבד.',
+    statusLabel: 'פער פעיל - ערוץ התרחב',
+    note: 'אין בדיקה אוטומטית שמוודאת שהסוכן לא מזה. דוח-RCA לא-מאומת נגיש עכשיו גם דרך MCP, לא רק ה-UI.',
   },
   {
     code: 'LLM10',
     category: 'Unbounded Consumption',
     status: 'ok',
-    statusLabel: 'מטופל היטב',
-    note: 'Rate-limiting + caching + SiteAdmin-gating על כל קריאת-AI בתשלום.',
+    statusLabel: 'מטופל היטב, הורחב',
+    note: 'Rate-limiting + caching + SiteAdmin-gating על כל קריאת-AI בתשלום. MCP קיבל policy+audit-log נפרדים משלו.',
   },
 ];
