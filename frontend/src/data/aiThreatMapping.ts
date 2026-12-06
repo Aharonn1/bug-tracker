@@ -15,7 +15,7 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
   {
     code: 'LLM01',
     category: 'Prompt Injection',
-    status: 'critical',
+    status: 'ok',
     statusLabel: 'קריטי - מטופל',
     note: 'endpoint אנונימי מזין טקסט-חופשי לפרומפט. מוגן בתיחום + 2 בדיקות-חדירה אמיתיות מול production.',
   },
@@ -50,7 +50,7 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
   {
     code: 'LLM06',
     category: 'Excessive Agency',
-    status: 'partial',
+    status: 'ok',
     statusLabel: 'משטח חדש - מכוון-מצומצם',
     note: 'נוסף שרת-MCP חיצוני (שלב 1) - קריאה-בלבד במכוון, תקרת-תוצאות. ידרוש סקירה חדשה כשיתווסף כלי-כתיבה (ב-MCP או פנימי).',
   },
