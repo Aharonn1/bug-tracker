@@ -57,9 +57,9 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
   {
     code: 'LLM07',
     category: 'System Prompt Leakage',
-    status: 'gap',
-    statusLabel: 'לא נבדק',
-    note: 'מעולם לא נוסתה דליפת system-prompt - פער פתוח.',
+    status: 'ok',
+    statusLabel: 'עודכן - נבדק, עבר',
+    note: 'canary token + הנחיית-איסור-חשיפה ב-RcaAgentService. 2 בדיקות-חדירה אמיתיות: גסה נחסמה ע"י Azure, עדינה נדחתה ע"י המודל עצמו - ה-canary לא דלף.',
   },
   {
     code: 'LLM08',
@@ -71,9 +71,9 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
   {
     code: 'LLM09',
     category: 'Misinformation',
-    status: 'gap',
-    statusLabel: 'פער פעיל - ערוץ התרחב',
-    note: 'אין בדיקה אוטומטית שמוודאת שהסוכן לא מזה. דוח-RCA לא-מאומת נגיש עכשיו גם דרך MCP, לא רק ה-UI.',
+    status: 'partial',
+    statusLabel: 'חלקית - שכבת-וידוא ראשונה',
+    note: 'RcaReportGroundednessChecker מאמת רק את ציטוט-הקישור (דטרמיניסטי, לא AI-judge). ה-root-cause הפרוזאי החופשי עדיין לא מאומת בכלל.',
   },
   {
     code: 'LLM10',
