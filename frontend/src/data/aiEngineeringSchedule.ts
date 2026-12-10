@@ -36,6 +36,7 @@ export const AI_ENGINEERING_SCHEDULE: ScheduleWeek[] = [
       {
         dayNumber: 1,
         hours: '3 שעות',
+        done: true,
         title: 'מיפוי איומים',
         learnSummary:
           '10 הקטגוריות של OWASP Top 10 for LLM Applications - Prompt Injection, Insecure Output Handling, Training Data Poisoning, Model DoS, Supply Chain, Sensitive Info Disclosure, Insecure Plugin Design, Excessive Agency, Overreliance, Model Theft.',
@@ -45,7 +46,8 @@ export const AI_ENGINEERING_SCHEDULE: ScheduleWeek[] = [
         ],
         toolsLabel: 'מסגרות-ייחוס:',
         tools: ['OWASP GenAI Top 10 (2025)', 'MITRE ATLAS', 'NIST AI RMF'],
-        build: 'טבלת-מיפוי - לכל קטגוריה: רלוונטי אצלנו או לא, ולמה. תוצר כתוב, לא רק בעל-פה.',
+        build:
+          '✓ בוצע בפועל - טבלת-מיפוי מלאה לכל 10 הקטגוריות, מול הקוד שלנו בפועל (לא תרגיל תיאורטי): <code>docs/security/ai-threat-mapping.md</code>, מוצגת גם כטבלה חיה בעמוד הזה (למעלה, "מיפוי איומי-AI"). כולל מענה-כתוב לשלוש שאלות-הסניור של היום הזה, ומתעדכן בכל פעם שמשהו באמת נבדק/נבנה.',
         questions: [
           {
             question:
@@ -73,11 +75,12 @@ export const AI_ENGINEERING_SCHEDULE: ScheduleWeek[] = [
         learnDetails: [
           'תיחום (fencing) הוא רק שכבה אחת. הגישה המתקדמת יותר, שהציג <b>Simon Willison</b> ואומצה בתעשייה, היא <b>Dual-LLM Pattern</b>: מודל "מיוחס" (Privileged) שרואה רק את בקשת-המשתמש ומחליט מה לעשות, ומודל "מבודד" (Quarantined) שקורא תוכן חיצוני לא-בטוח (כמו ה-stackTrace שלנו) ומחזיר תוצאה מובנית בלבד - אף פעם לא טקסט חופשי שחוזר להקשר של המודל המיוחס. בנוסף, ספקי המודלים (OpenAI, Anthropic) מאמנים כיום את המודלים עצמם עם <b>Instruction Hierarchy</b> - סדר-עדיפויות מובנה בין system/developer/user, כך שהמודל "יודע" מבנה שהנחיה שמגיעה בתוך דאטה-משתמש פחות סמכותית מה-system prompt. טכניקה משלימה: <b>canary tokens</b> - מחרוזת ייחודית בתוך הפרומפט שאם היא מופיעה בפלט, זה סימן ודאי לדליפת system-prompt.',
           '<b>מה קורה אצלנו בפועל:</b> ב-<code>RcaAgentService.cs</code> התיחום מופעל על 3 שדות ספציפיים - <code>errorMessage</code>, <code>stackTrace</code> (עד 2000 תווים) ו-<code>caseNumber</code> - כי אלה בדיוק השדות שמגיעים מ-endpoint אנונימי ללא אימות. חשוב להבין את הגבול: התיחום לא "מבטל" את הסיכון, הוא רק מצהיר למודל "זה דאטה, לא הוראה" - הגנה סבירה-אך-לא-מושלמת (defense-in-depth, לא silver bullet). לכן נבנה גם טסט-רגרסיה (<code>UntrustedIncidentFields_AreFencedInThePromptSentToTheModel</code>) שמוודא ברמת ה-wire format שהתיחום אכן נשלח - אבל זו בדיקת-מבנה, לא בדיקת-התנהגות: היא לא יכולה להבטיח שהמודל *יתייחס* לגבולות, רק שהם קיימים בפרומפט שנשלח אליו.',
+          '<b>Dual-LLM Pattern בפשטות, ולמה לא בנינו אותו (עדיין):</b> דמיינו שני עובדים במקום אחד - עובד א׳ ("מיוחס") מדבר עם המשתמש ומחליט מה לעשות, אבל אף פעם לא קורא בעצמו תוכן לא-בטוח; עובד ב׳ ("מבודד") כן קורא את התוכן המסוכן, אבל מחזיר רק תשובה מובנית-וסגורה, לעולם לא טקסט-חופשי שחוזר לעובד א׳. שקלנו את זה ברצינות, ודחינו לעת עתה: פי-2 קריאות-AI (עלות כפולה) לכל תקרית, שינוי-ארכיטקטורה לשירות שכבר עבר 2 בדיקות-חדירה חיות בהצלחה (ראו יום 3), ואין עדות שהתיחום הקיים נשבר בפועל. הטריגר האמיתי לחזור לזה: בדיקת-חדירה שמצליחה לגרום למודל *לציית* להוראה מוזרקת, לא שדרוג-מונע. פירוט מלא: <code>docs/security/ai-threat-mapping.md</code>.',
         ],
         toolsLabel: 'דפוסים/מחקר:',
         tools: ['Dual-LLM Pattern', 'Instruction Hierarchy (OpenAI, 2024)', 'Canary Tokens'],
         build:
-          'תיחום <code>errorMessage</code>/<code>stackTrace</code>/<code>caseNumber</code> בפרומפט + טסט-רגרסיה + בדיקת-חדירה אמיתית מול production (תקרית #395).',
+          'תיחום <code>errorMessage</code>/<code>stackTrace</code>/<code>caseNumber</code> בפרומפט + טסט-רגרסיה + בדיקת-חדירה אמיתית מול production (תקרית #395). ✓ עודכן: canary token + הנחיית-איסור-חשיפה נוספו בפועל (יום 2026-12-09, ראו פרק LLM07 בטבלת-המיפוי למעלה).',
         questions: [
           {
             question:
