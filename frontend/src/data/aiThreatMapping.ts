@@ -17,7 +17,7 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
     category: 'Prompt Injection',
     status: 'ok',
     statusLabel: 'קריטי - מטופל',
-    note: 'endpoint אנונימי מזין טקסט-חופשי לפרומפט. מוגן בתיחום + 2 בדיקות-חדירה אמיתיות מול production.',
+    note: 'endpoint אנונימי מזין טקסט-חופשי לפרומפט. מוגן בתיחום + 2 בדיקות-חדירה אמיתיות מול production. Dual-LLM Pattern (שכבת-הגנה מתקדמת יותר) נשקל ונדחה לעת עתה - ראו המסמך המלא.',
   },
   {
     code: 'LLM02',
