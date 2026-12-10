@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { colors, radius, spacing } from '../styles/theme';
 import { Card } from './ui/Card';
 import { AI_ENGINEERING_SCHEDULE } from '../data/aiEngineeringSchedule';
+import { AiThreatMappingTable } from './AiThreatMappingTable';
+import { PromptInjectionDefensesTable } from './PromptInjectionDefensesTable';
 
 // תוכנית-לימוד 16 ימים (4 שבועות) להעמקה בהנדסת-AI, שנכתבה כ"חוברת" ייעודית
 // לצוות - כל יום מוצג כ-accordion סגור-כברירת-מחדל (16 ימים פתוחים בבת-אחת
@@ -131,6 +133,18 @@ export const AiEngineeringScheduleCard: React.FC = () => {
                         dangerouslySetInnerHTML={{ __html: detail }}
                       />
                     ))}
+
+                    {weekIndex === 0 && dayIndex === 0 && (
+                      <div style={{ marginBottom: spacing.md }}>
+                        <AiThreatMappingTable />
+                      </div>
+                    )}
+
+                    {weekIndex === 0 && dayIndex === 1 && (
+                      <div style={{ marginBottom: spacing.md }}>
+                        <PromptInjectionDefensesTable />
+                      </div>
+                    )}
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs, margin: `${spacing.md} 0` }}>
                       <span style={{ fontSize: '11.5px', color: colors.textFaint, marginInlineEnd: '4px' }}>
