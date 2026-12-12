@@ -4,6 +4,7 @@ import { Card } from './ui/Card';
 import { AI_ENGINEERING_SCHEDULE } from '../data/aiEngineeringSchedule';
 import { AiThreatMappingTable } from './AiThreatMappingTable';
 import { PromptInjectionDefensesTable } from './PromptInjectionDefensesTable';
+import { ToolSecurityReviewTable } from './ToolSecurityReviewTable';
 
 // תוכנית-לימוד 16 ימים (4 שבועות) להעמקה בהנדסת-AI, שנכתבה כ"חוברת" ייעודית
 // לצוות - כל יום מוצג כ-accordion סגור-כברירת-מחדל (16 ימים פתוחים בבת-אחת
@@ -143,6 +144,12 @@ export const AiEngineeringScheduleCard: React.FC = () => {
                     {weekIndex === 0 && dayIndex === 1 && (
                       <div style={{ marginBottom: spacing.md }}>
                         <PromptInjectionDefensesTable />
+                      </div>
+                    )}
+
+                    {weekIndex === 0 && dayIndex === 2 && (
+                      <div style={{ marginBottom: spacing.md }}>
+                        <ToolSecurityReviewTable />
                       </div>
                     )}
 
