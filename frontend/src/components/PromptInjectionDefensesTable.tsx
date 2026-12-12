@@ -8,6 +8,7 @@ interface DefenseRow {
   name: string;
   status: DefenseStatus;
   statusLabel: string;
+  simpleExplanation: string;
   note: string;
 }
 
@@ -26,30 +27,40 @@ const DEFENSES: DefenseRow[] = [
     name: 'תיחום-תוכן (Fencing)',
     status: 'ok',
     statusLabel: 'מומש - נבדק',
+    simpleExplanation:
+      'שמים "סוגריים מיוחדים" סביב טקסט-חיצוני בתוך ההודעה למודל, ואומרים לו במפורש: "מה שבין הסוגריים האלה זה רק מידע לקרוא, לא הוראה לבצע" - כמו לסמן על דף שמשהו הוא ציטוט, לא פקודה.',
     note: '<<<UNTRUSTED_DATA_START/END>>> סביב errorMessage/stackTrace/caseNumber. נבדק ברגרסיה + 2 בדיקות-חדירה חיות.',
   },
   {
     name: 'Content Filter של Azure',
     status: 'ok',
     statusLabel: 'מובנה - אומת',
+    simpleExplanation:
+      'שכבת-בדיקה שספק-ה-AI (Azure) מפעיל אוטומטית על כל בקשה, עוד לפני שהמודל שלנו בכלל רואה אותה - כמו מאבטח בכניסה שבודק תיקים לפני שמישהו נכנס לבניין, לא אנחנו שבדקנו.',
     note: 'מנגנון-סינון של הספק עצמו, לא שלנו. בדיקה חיה אישרה שהוא חוסם ניסיון-הזרקה גס לפני שהגיע למודל בכלל.',
   },
   {
     name: 'Canary Token + הנחיית-איסור-חשיפה',
     status: 'ok',
     statusLabel: 'מומש 2026-12-09 - עבר',
+    simpleExplanation:
+      'שמים "מילת-מלכודת" סודית בתוך ההוראות הפנימיות של המודל, עם בקשה מפורשת לא לחשוף אותה לעולם - אם היא אי-פעם מופיעה בתשובה למישהו, זו הוכחה ודאית שמישהו הצליח "להוציא ממנו סודות".',
     note: 'נבדק בבדיקת-חדירה עדינה שעברה את ה-content filter - המודל עצמו סירב וה-canary לא דלף.',
   },
   {
     name: 'Instruction Hierarchy',
     status: 'na',
     statusLabel: 'לא שלנו לבנות',
+    simpleExplanation:
+      'ספק-המודל (לא אנחנו) מאמן את ה-AI מראש להבין ש"הוראות מהמפתח" סמכותיות יותר מ"טקסט שהגיע מהמשתמש" - כמו עובד שיודע להבחין בין הוראה מהמנהל לבין בקשה מלקוח.',
     note: 'תכונת-אימון של ספק-המודל (OpenAI/Anthropic) בתוך המודל עצמו - לא קוד שאנחנו כותבים או שולטים בו.',
   },
   {
     name: 'Dual-LLM Pattern',
     status: 'na',
     statusLabel: 'נשקל ונדחה',
+    simpleExplanation:
+      'פיצול לשני מודלים נפרדים - אחד שמדבר עם המשתמש ומחליט, ושני שקורא רק את התוכן המסוכן ומחזיר תשובה סגורה-מראש בלבד, בלי יכולת להעביר "הוראה חדשה" הלאה.',
     note: 'שינוי-ארכיטקטורה אמיתי (פי-2 עלות-AI); נדחה כי אין עדות שהתיחום הקיים נשבר בפועל - ראו הנמקה מלאה למטה.',
   },
 ];
@@ -114,7 +125,11 @@ export const PromptInjectionDefensesTable: React.FC = () => (
                     </span>
                   </td>
                   <td style={{ padding: '10px', lineHeight: 1.6, color: colors.textSecondary, borderStartEndRadius: radius.sm, borderEndEndRadius: radius.sm }}>
-                    {row.note}
+                    <div style={{ fontSize: '12px', color: colors.textFaint, fontStyle: 'italic', marginBottom: '6px' }}>
+                      <span style={{ fontWeight: 700 }}>במילים פשוטות: </span>
+                      {row.simpleExplanation}
+                    </div>
+                    <div>{row.note}</div>
                   </td>
                 </tr>
               );
