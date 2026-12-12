@@ -93,7 +93,11 @@ export const AiThreatMappingTable: React.FC = () => (
                     </span>
                   </td>
                   <td style={{ padding: '10px', lineHeight: 1.6, color: colors.textSecondary, borderStartEndRadius: radius.sm, borderEndEndRadius: radius.sm }}>
-                    {row.note}
+                    <div style={{ fontSize: '12px', color: colors.textFaint, fontStyle: 'italic', marginBottom: '6px' }}>
+                      <span style={{ fontWeight: 700 }}>במילים פשוטות: </span>
+                      {row.simpleExplanation}
+                    </div>
+                    <div>{row.note}</div>
                   </td>
                 </tr>
               );
