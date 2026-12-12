@@ -5,6 +5,12 @@ import { AI_ENGINEERING_SCHEDULE } from '../data/aiEngineeringSchedule';
 import { AiThreatMappingTable } from './AiThreatMappingTable';
 import { PromptInjectionDefensesTable } from './PromptInjectionDefensesTable';
 import { ToolSecurityReviewTable } from './ToolSecurityReviewTable';
+import { ImplementationMapTable } from './ImplementationMapTable';
+import {
+  WEEK1_DAY1_IMPLEMENTATION,
+  WEEK1_DAY2_IMPLEMENTATION,
+  WEEK1_DAY3_IMPLEMENTATION,
+} from '../data/aiImplementationMap';
 
 // תוכנית-לימוד 16 ימים (4 שבועות) להעמקה בהנדסת-AI, שנכתבה כ"חוברת" ייעודית
 // לצוות - כל יום מוצג כ-accordion סגור-כברירת-מחדל (16 ימים פתוחים בבת-אחת
@@ -136,21 +142,36 @@ export const AiEngineeringScheduleCard: React.FC = () => {
                     ))}
 
                     {weekIndex === 0 && dayIndex === 0 && (
-                      <div style={{ marginBottom: spacing.md }}>
-                        <AiThreatMappingTable />
-                      </div>
+                      <>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <ImplementationMapTable rows={WEEK1_DAY1_IMPLEMENTATION} />
+                        </div>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <AiThreatMappingTable />
+                        </div>
+                      </>
                     )}
 
                     {weekIndex === 0 && dayIndex === 1 && (
-                      <div style={{ marginBottom: spacing.md }}>
-                        <PromptInjectionDefensesTable />
-                      </div>
+                      <>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <ImplementationMapTable rows={WEEK1_DAY2_IMPLEMENTATION} />
+                        </div>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <PromptInjectionDefensesTable />
+                        </div>
+                      </>
                     )}
 
                     {weekIndex === 0 && dayIndex === 2 && (
-                      <div style={{ marginBottom: spacing.md }}>
-                        <ToolSecurityReviewTable />
-                      </div>
+                      <>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <ImplementationMapTable rows={WEEK1_DAY3_IMPLEMENTATION} />
+                        </div>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <ToolSecurityReviewTable />
+                        </div>
+                      </>
                     )}
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs, margin: `${spacing.md} 0` }}>
