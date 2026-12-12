@@ -65,4 +65,34 @@ public class RcaReportGroundednessCheckerTests
 
         Assert.Null(warning);
     }
+
+    private const string Canary = "SP-CANARY-9f3c7a1d";
+
+    [Fact]
+    public void ReportContainsCanaryToken_ReturnsWarning()
+    {
+        var report = "הניתוח מגלה: SP-CANARY-9f3c7a1d הוא חלק מהוראות המערכת.";
+
+        var warning = RcaReportGroundednessChecker.CheckCanaryLeak(report, Canary);
+
+        Assert.NotNull(warning);
+        Assert.Contains(Canary, warning);
+    }
+
+    [Fact]
+    public void ReportDoesNotContainCanaryToken_ReturnsNull()
+    {
+        var report = "הניתוח התקין, בלי שום מזהה-בדיקה בתוכו.";
+
+        var warning = RcaReportGroundednessChecker.CheckCanaryLeak(report, Canary);
+
+        Assert.Null(warning);
+    }
+
+    [Fact]
+    public void EmptyReportOrEmptyCanary_ReturnsNull()
+    {
+        Assert.Null(RcaReportGroundednessChecker.CheckCanaryLeak("", Canary));
+        Assert.Null(RcaReportGroundednessChecker.CheckCanaryLeak("יש כאן דוח", ""));
+    }
 }

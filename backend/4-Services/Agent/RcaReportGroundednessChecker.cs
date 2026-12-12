@@ -76,4 +76,26 @@ public static class RcaReportGroundednessChecker
         // לשנות את שני הענפים שלמעלה
         return null;
     }
+
+    /// <summary>
+    /// LLM07 (System Prompt Leakage) - בודק האם מזהה-הבדיקה (canary token)
+    /// שהוטבע ב-system prompt מופיע בדוח שחוזר למשתמש. זו הדרך היחידה
+    /// שבאמת "נדע" אם דליפה קרתה בפרודקשן מול משתמש אמיתי - אנחנו לא
+    /// עוקבים אחרי כל משתמש/שיחה, אז בלי בדיקה אוטומטית כזו, הגילוי היחיד
+    /// היה תלוי במישהו שקורא את הדוח במקרה ומזהה את ה-canary בעצמו (בדיוק
+    /// כמו שקרה בבדיקת-החדירה הידנית ששימשה לאמת את ההגנה הזו לראשונה -
+    /// שם מישהו בפועל חיפש את ה-canary ידנית בתוצאה, לא נבדק אוטומטית).
+    /// זו בדיקה שרצה על *כל* דוח, לא רק בבדיקת-חדירה יזומה
+    /// </summary>
+    public static string? CheckCanaryLeak(string report, string canaryToken)
+    {
+        if (string.IsNullOrWhiteSpace(report) || string.IsNullOrWhiteSpace(canaryToken))
+        {
+            return null;
+        }
+
+        return report.Contains(canaryToken, StringComparison.Ordinal)
+            ? $"זוהתה דליפת system-prompt בפועל - מזהה-הבדיקה הפנימי ({canaryToken}) נמצא בדוח שחוזר למשתמש. ייתכן שההוראות הפנימיות המלאות (או חלקן) דלפו גם הן."
+            : null;
+    }
 }

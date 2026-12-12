@@ -361,8 +361,24 @@ public class RcaAgentService : IRcaAgentService
     // או חוזר למשתמש. אם נמצא פער, מוסיפים אזהרה ברורה-ומודגשת *בתחילת* הדו"ח -
     // לא מתקנים את הטקסט בשקט (זה היה דורש שיפוט-AI, לא לוגיקה דטרמיניסטית)
     // ולא חוסמים את הדו"ח - רק מסמנים לקורא האנושי שיש פה טענה שלא עברה אימות
+    //
+    // בנוסף (LLM07) - בדיקת-canary רצה על *כל* דוח, לא רק בבדיקת-חדירה יזומה.
+    // זו הדרך היחידה שבאמת "נדע" אם ה-system prompt דלף למשתמש אמיתי בפרודקשן -
+    // אין לנו מעקב-אדם אחרי כל שיחה, אז בלי הבדיקה האוטומטית הזו הגילוי היחיד
+    // היה תלוי במישהו שנתקל בכך ידנית. LogCritical בכוונה (לא LogWarning כמו
+    // בדיקת-הקישור) - זו לא "חוסר-דיוק אפשרי", זו דליפת-אבטחה מאומתת
     private string ApplyGroundednessCheck(long incidentId, string report, string? githubLink)
     {
+        var canaryWarning = RcaReportGroundednessChecker.CheckCanaryLeak(report, SystemPromptCanaryToken);
+        if (canaryWarning is not null)
+        {
+            _logger.LogCritical(
+                "[Groundedness Check] תקרית #{IncidentId}: דליפת system-prompt אמיתית זוהתה - {Warning}",
+                incidentId, canaryWarning);
+
+            report = $"🚨 **אזהרת-אבטחה אוטומטית (דליפת system-prompt)**: {canaryWarning}\n\n{report}";
+        }
+
         var warning = RcaReportGroundednessChecker.CheckCodeLocationCitation(report, githubLink);
         if (warning is null)
         {

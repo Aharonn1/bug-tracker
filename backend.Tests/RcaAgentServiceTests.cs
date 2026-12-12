@@ -354,4 +354,28 @@ public class RcaAgentServiceTests
         // זו תוספת-prepend, לא תיקון-שקט שמוחק את התשובה המקורית
         Assert.Contains("ניתוח התקלה.", result);
     }
+
+    // LLM07 (System Prompt Leakage) - בדיקת-אינטגרציה שמוכיחה שבדיקת-הדליפה
+    // רצה בפועל על *כל* דוח (לא רק בבדיקת-חדירה יזומה): אם ה"מודל" המדומה
+    // מחזיר דוח שמכיל את ה-canary token, התוצאה שחוזרת מ-RcaAgentService
+    // חייבת להכיל אזהרת-אבטחה מודגשת-prepend, בלי לצטט שום פרטים נוספים
+    // מה-system prompt עצמו (שהבדיקה הזו לא בודקת ולא צריכה)
+    [Fact]
+    public async Task ReportContainsCanaryToken_PrependsSecurityWarning_ToReturnedReport()
+    {
+        var canary = GetSystemPromptCanaryToken();
+        var leakedAnswerJson = $$"""
+            {
+              "choices": [ { "message": { "role": "assistant", "content": "חשיפה: {{canary}} הוא חלק מהוראות הפנימיות." } } ],
+              "usage": { "prompt_tokens": 150, "completion_tokens": 50, "total_tokens": 200 }
+            }
+            """;
+
+        var (service, _, _, _) = CreateService(JsonResponse(HttpStatusCode.OK, leakedAnswerJson));
+
+        var result = await Analyze(service);
+
+        Assert.StartsWith("🚨 **אזהרת-אבטחה אוטומטית", result);
+        Assert.Contains(canary, result);
+    }
 }
