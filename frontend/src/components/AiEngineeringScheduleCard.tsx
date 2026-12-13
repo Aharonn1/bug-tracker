@@ -6,10 +6,12 @@ import { AiThreatMappingTable } from './AiThreatMappingTable';
 import { PromptInjectionDefensesTable } from './PromptInjectionDefensesTable';
 import { ToolSecurityReviewTable } from './ToolSecurityReviewTable';
 import { ImplementationMapTable } from './ImplementationMapTable';
+import { EvalSuitePlanTable } from './EvalSuitePlanTable';
 import {
   WEEK1_DAY1_IMPLEMENTATION,
   WEEK1_DAY2_IMPLEMENTATION,
   WEEK1_DAY3_IMPLEMENTATION,
+  WEEK2_DAY1_IMPLEMENTATION,
 } from '../data/aiImplementationMap';
 
 // תוכנית-לימוד 16 ימים (4 שבועות) להעמקה בהנדסת-AI, שנכתבה כ"חוברת" ייעודית
@@ -170,6 +172,17 @@ export const AiEngineeringScheduleCard: React.FC = () => {
                         </div>
                         <div style={{ marginBottom: spacing.md }}>
                           <ToolSecurityReviewTable />
+                        </div>
+                      </>
+                    )}
+
+                    {weekIndex === 1 && dayIndex === 0 && (
+                      <>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <ImplementationMapTable rows={WEEK2_DAY1_IMPLEMENTATION} />
+                        </div>
+                        <div style={{ marginBottom: spacing.md }}>
+                          <EvalSuitePlanTable />
                         </div>
                       </>
                     )}

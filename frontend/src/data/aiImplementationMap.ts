@@ -160,3 +160,50 @@ export const WEEK1_DAY3_IMPLEMENTATION: ImplementationRow[] = [
     tiedTo: 'ההבדל בין "דיברנו על MCP" לבין "יש לנו שרת MCP אמיתי שרץ בענן"',
   },
 ];
+
+export const WEEK2_DAY1_IMPLEMENTATION: ImplementationRow[] = [
+  {
+    layer: 'Backend',
+    item: 'RcaAgentService.cs:180-293 - ה-system prompt וה-user message',
+    simpleExplanation:
+      '"חוקי-המשחק" שה-AI מקבל - כל כלל שכתוב שם הוא בעצם הבטחה שה-Eval צריך לבדוק שהיא באמת מתקיימת.',
+    whatItDoes:
+      'מכיל את כל הכללים שה-Eval Suite בודק: resolved (221-225), no-code (236-237), AZURE_PLATFORM_ISSUE (238-249), תיחום-הזרקה (182-190), ציטוט-קישור (196-200).',
+    tiedTo: 'ה"מבחן" נגזר מהפרומפט - כל כלל בלי בדיקה הוא הבטחה שאף אחד לא מוודא',
+  },
+  {
+    layer: 'Backend',
+    item: 'RcaReportGroundednessChecker.cs - CheckCodeLocationCitation (:27), CheckCanaryLeak (:90)',
+    simpleExplanation:
+      'שני "בודקים אוטומטיים" שכבר רצים על כל תשובה אמיתית - זה ה-Eval שכבר יש לנו, גם אם לא קראנו לו ככה.',
+    whatItDoes:
+      'בדיקות דטרמיניסטיות (בלי AI נוסף) שמופעלות מ-ApplyGroundednessCheck על כל דוח בפרודקשן - online eval לשני כללים מתוך עשרה.',
+    tiedTo: 'שאלת-הסניור השנייה: דטרמיניסטי תמיד עדיף כשאפשר - וכאן זה כבר מוכח בפועל',
+  },
+  {
+    layer: 'Tests',
+    item: 'backend.Tests/RcaAgentServiceTests.cs, RcaReportGroundednessCheckerTests.cs',
+    simpleExplanation:
+      'הבדיקות הקיימות בודקות "שהצנרת מחוברת" - מה נשלח למודל ומה חוזר - אבל עם מודל מזויף. הן לא בודקות מה המודל האמיתי עונה.',
+    whatItDoes:
+      'unit tests עם HTTP מדומה - מוכיחים wiring (תיחום, canary, cache, retry), לא איכות-תשובה. זה ההבדל בין test ל-eval.',
+    tiedTo: 'מה שחסר: golden dataset של תקריות + ריצה מול המודל האמיתי',
+  },
+  {
+    layer: 'Frontend',
+    item: 'EvalSuitePlanTable.tsx (מוטבע כאן, בתוך יום 1 של שבוע 2)',
+    simpleExplanation: 'הטבלה למטה - כל כלל, איך בודקים אותו, ומה מצבו היום.',
+    whatItDoes:
+      '10 כללים מהפרומפט, כל אחד מסווג לדטרמיניסטי / LLM-as-judge / "סירוב = הצלחה", עם סטטוס עדכני.',
+    tiedTo: 'התוצר של "בונים" היום - תכנון, לא קוד-eval עדיין',
+  },
+  {
+    layer: 'Azure/Cloud',
+    item: 'Azure OpenAI (אותו deployment של RcaAgentService, temperature 0.1)',
+    simpleExplanation:
+      'ה-AI שנבדק. גם עם "יצירתיות" נמוכה הוא לא תמיד עונה אותו דבר - לכן מריצים כל מקרה כמה פעמים ומודדים אחוזים.',
+    whatItDoes:
+      'temperature=0.1 (RcaAgentService.cs:472) מקטין שונות אבל לא מבטל אותה. Azure AI Foundry Evaluation SDK רץ מול אותו משאב - אין צורך בספק חדש.',
+    tiedTo: '"עובר 85% מהסט" - מספר שאפשר להשוות בין גרסאות-פרומפט',
+  },
+];
