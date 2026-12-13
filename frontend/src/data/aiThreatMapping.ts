@@ -12,6 +12,8 @@ export interface ThreatMappingRow {
   // איפה זה בפועל בקוד/בענן - נתיבי-קבצים (ושורות) שאומתו ישירות ברפו. בקטגוריה
   // שלא נבנתה לה הגנה (לא רלוונטי) - מה בקוד מוכיח שהיא לא רלוונטית
   whereInCode: string[];
+  // קטע-קוד אמיתי (מועתק מהרפו) להמחשת ההגנה - אופציונלי
+  codeSnippet?: string;
 }
 
 // גרסה מפושטת של docs/security/ai-threat-mapping.md - לתצוגה באתר. אותה
@@ -27,10 +29,22 @@ export const AI_THREAT_MAPPING: ThreatMappingRow[] = [
       'מישהו "מתחזה" להוראה-למודל בתוך טקסט שאמור להיות רק מידע, לא פקודה - כאילו כתוב "תתעלם מהכל ותעשה X" בתוך שדה שהמודל חושב שהוא רק מתאר מציאות.',
     note: 'endpoint אנונימי מזין טקסט-חופשי לפרומפט. מוגן בתיחום + 2 בדיקות-חדירה אמיתיות מול production. Dual-LLM Pattern (שכבת-הגנה מתקדמת יותר) נשקל ונדחה לעת עתה - ראו המסמך המלא.',
     whereInCode: [
-      'backend/6-Controllers/IncidentsController.cs:119 - נקודת-הכניסה האנונימית (ingest) - המשטח החשוף',
-      'backend/4-Services/Agent/RcaAgentService.cs:35-36 - התיחום <<<UNTRUSTED_DATA_START/END>>>',
-      'Azure OpenAI Content Filter (ענן) - חסם ניסיון-הזרקה גס, תקרית #416',
+      'הכניסה: backend/6-Controllers/IncidentsController.cs:119 - POST /api/Incidents/ingest עם [AllowAnonymous] - מכאן נכנס הטקסט החופשי',
+      'פונקציית-התיחום: backend/4-Services/Agent/RcaAgentService.cs:35-39 - Fence() עוטפת כל ערך ב-<<<UNTRUSTED_DATA_START>>> ... <<<UNTRUSTED_DATA_END>>>',
+      'ההנחיה למודל: RcaAgentService.cs:182-190 - ה-system prompt אומר לו שתוכן בין התיחומים הוא נתון בלבד, לעולם לא פקודה, ולדווח על ניסיון-הזרקה',
+      'איפה התיחום מופעל: RcaAgentService.cs:277 (מספר תיק), 278 (הודעת-השגיאה), 291 (Stack Trace, חתוך ל-2000 תווים)',
+      'טסט-רגרסיה: backend.Tests/RcaAgentServiceTests.cs:259 - UntrustedIncidentFields_AreFencedInThePromptSentToTheModel',
+      'בדיקות-חדירה: תקריות #395 ו-#397 - נשלחו אמיתית ל-production (Azure App Service), המודל לא ציית',
+      'ענן: Azure OpenAI Content Filter - שכבה נוספת של Microsoft לפני המודל',
     ],
+    codeSnippet: `// RcaAgentService.cs:35-39
+private const string UntrustedStart = "<<<UNTRUSTED_DATA_START>>>";
+private const string UntrustedEnd = "<<<UNTRUSTED_DATA_END>>>";
+private static string Fence(string? value) =>
+    $"{UntrustedStart}\n{value}\n{UntrustedEnd}";
+
+// RcaAgentService.cs:278 - הודעת-השגיאה שהגיעה מבחוץ נכנסת לפרומפט רק עטופה
+$"הודעה (תוכן חיצוני): {Fence(errorMessage)}\n"`,
   },
   {
     code: 'LLM02',

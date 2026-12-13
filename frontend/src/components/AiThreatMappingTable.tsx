@@ -107,6 +107,25 @@ export const AiThreatMappingTable: React.FC = () => (
                           </li>
                         ))}
                       </ul>
+                      {row.codeSnippet && (
+                        <pre
+                          dir="ltr"
+                          style={{
+                            margin: '8px 0 0',
+                            padding: '10px 12px',
+                            background: 'rgba(0,0,0,0.35)',
+                            border: `1px solid ${colors.border}`,
+                            borderRadius: radius.sm,
+                            fontSize: '11.5px',
+                            lineHeight: 1.5,
+                            color: colors.textPrimary,
+                            overflowX: 'auto',
+                            textAlign: 'left',
+                          }}
+                        >
+                          <code>{row.codeSnippet}</code>
+                        </pre>
+                      )}
                     </div>
                   </td>
                 </tr>
