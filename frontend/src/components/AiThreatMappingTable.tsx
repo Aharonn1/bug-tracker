@@ -98,6 +98,16 @@ export const AiThreatMappingTable: React.FC = () => (
                       {row.simpleExplanation}
                     </div>
                     <div>{row.note}</div>
+                    <div style={{ marginTop: '8px', fontSize: '12px' }}>
+                      <span style={{ fontWeight: 700, color: colors.accentSoft }}>איפה בקוד / בענן:</span>
+                      <ul style={{ margin: '4px 0 0', paddingInlineStart: '18px' }}>
+                        {row.whereInCode.map((loc, j) => (
+                          <li key={j}>
+                            <code style={{ fontSize: '11.5px', color: colors.textPrimary }}>{loc}</code>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </td>
                 </tr>
               );
