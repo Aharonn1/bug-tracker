@@ -79,6 +79,10 @@ export const ImplementationMapTable: React.FC<ImplementationMapTableProps> = ({ 
                     <code style={{ fontSize: '12px', color: colors.textPrimary, lineHeight: 1.6 }}>{row.item}</code>
                   </td>
                   <td style={{ padding: '10px', lineHeight: 1.6, color: colors.textSecondary, borderStartEndRadius: radius.sm, borderEndEndRadius: radius.sm }}>
+                    <div style={{ fontSize: '12px', color: colors.textFaint, fontStyle: 'italic', marginBottom: '6px' }}>
+                      <span style={{ fontWeight: 700 }}>במילים פשוטות: </span>
+                      {row.simpleExplanation}
+                    </div>
                     <div>{row.whatItDoes}</div>
                     <div style={{ fontSize: '12px', color: colors.textFaint, fontStyle: 'italic', marginTop: '6px' }}>
                       <span style={{ fontWeight: 700 }}>קשור ל: </span>
