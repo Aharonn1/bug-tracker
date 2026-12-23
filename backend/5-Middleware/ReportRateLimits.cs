@@ -18,8 +18,11 @@ public static class ReportRateLimits
     public const int PerOfficePerMinute = 300;
     public const int PerAnonymousIpPerMinute = 30;
 
+    private static bool IsReport(HttpContext ctx) =>
+        ctx.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == PolicyName;
+
     public static bool IsSignedInReport(HttpContext ctx) =>
-        ctx.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == PolicyName
+        IsReport(ctx)
         && UserId(ctx) is not null
         && OfficeId(ctx) is not null;
 
@@ -37,6 +40,18 @@ public static class ReportRateLimits
     public static RateLimitPartition<string> AnonymousPolicy(HttpContext ctx) => IsSignedInReport(ctx)
         ? RateLimitPartition.GetNoLimiter("signed-in")
         : PerMinute(TrustedClientIp.Resolve(ctx), PerAnonymousIpPerMinute);
+
+    // לדיווחים מסלול משלהם: שמירת דיווח היא שורה אחת במסד, אז עדיף שמאות
+    // דיווחים שמגיעים באותו רגע יחכו מעט בתור מאשר שיידחו או יתפסו את התקרה
+    // של המשתמשים שעובדים באתר. null - הבקשה אינה דיווח
+    public static RateLimitPartition<string>? ConcurrencyPartition(HttpContext ctx) => IsReport(ctx)
+        ? RateLimitPartition.GetConcurrencyLimiter("reports", _ => new ConcurrencyLimiterOptions
+        {
+            PermitLimit = 20,
+            QueueLimit = 1000,
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+        })
+        : null;
 
     private static string? UserId(HttpContext ctx) => ctx.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 

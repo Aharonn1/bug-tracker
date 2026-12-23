@@ -99,7 +99,7 @@ builder.Services.AddRateLimiter(options =>
         // חיבור זמן-אמת הוא בקשה אחת שנשארת פתוחה כל עוד הטאב פתוח. בלי ההחרגה,
         // 60 טאבים פתוחים תפסו את כל התקרה והשרת הפסיק לענות לכולם
         ? RateLimitPartition.GetNoLimiter("realtime")
-        : RateLimitPartition.GetConcurrencyLimiter("global", _ => new ConcurrencyLimiterOptions
+        : ReportRateLimits.ConcurrencyPartition(ctx) ?? RateLimitPartition.GetConcurrencyLimiter("global", _ => new ConcurrencyLimiterOptions
         {
             PermitLimit = globalConcurrencyLimit,
             QueueLimit = 20,

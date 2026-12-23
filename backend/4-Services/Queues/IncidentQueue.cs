@@ -17,6 +17,11 @@ public class IncidentQueue(IServiceScopeFactory scopeFactory)
     // אחריו שוב, מבקשה שתופסת מקום בתקרת הבקשות המקבילות בזמן שהמסד למטה
     private static readonly TimeSpan EnqueueTimeout = TimeSpan.FromSeconds(5);
 
+    // אחרי כשל דוחים מיד במשך כמה שניות, כדי שמאות דיווחים שממתינים לא יחכו
+    // כל אחד את מלוא ה-EnqueueTimeout בזמן שהמסד למטה
+    private static readonly TimeSpan PauseAfterFailure = TimeSpan.FromSeconds(5);
+    private long _pausedUntil;
+
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(2);
 
     // רק "יש משהו חדש" כדי לא להמתין לבדיקה התקופתית - הדיווחים עצמם ב-DB
@@ -25,6 +30,11 @@ public class IncidentQueue(IServiceScopeFactory scopeFactory)
 
     public async Task QueueIncidentAsync(CreateIncidentDto incident, CancellationToken ct = default)
     {
+        if (Environment.TickCount64 < Interlocked.Read(ref _pausedUntil))
+        {
+            throw new IncidentQueueUnavailableException(new TimeoutException("כשל שמירה לפני רגע"));
+        }
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(EnqueueTimeout);
 
@@ -37,6 +47,7 @@ public class IncidentQueue(IServiceScopeFactory scopeFactory)
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
+            Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + (long)PauseAfterFailure.TotalMilliseconds);
             throw new IncidentQueueUnavailableException(ex);
         }
 
