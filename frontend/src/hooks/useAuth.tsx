@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { AuthUser, LoginRequest, RegisterRequest } from '../types/auth.types';
 import { authService } from '../api/authService';
 import { AUTH_TOKEN_STORAGE_KEY } from '../config';
@@ -29,6 +30,7 @@ function readStoredUser(): AuthUser | null {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(readStoredUser);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     localStorage.removeItem(AUTH_USER_STORAGE_KEY);
     setUser(null);
-  }, []);
+    // בלי זה המשתמש הבא באותו טאב רואה מהמטמון את הנתונים של הקודם, גם אם הוא
+    // ממשרד אחר
+    queryClient.clear();
+  }, [queryClient]);
 
   // כל שירות API (חוץ מ-login/register) משדר את האירוע הזה כשמקבל 401 -
   // מנתק אוטומטית בחזרה למסך login במקום להשאיר את המשתמש מול שגיאות

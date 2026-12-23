@@ -1,4 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authService } from '../api/authService';
 import { AuthProvider, useAuth } from '../hooks/useAuth';
@@ -24,6 +26,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
+const queryClient = new QueryClient();
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={queryClient}>
+    <AuthProvider>{children}</AuthProvider>
+  </QueryClientProvider>
+);
+
 const lastTenant = () => sent[sent.length - 1].tenant;
 
 describe('tenant sent by the browser', () => {
@@ -33,7 +42,7 @@ describe('tenant sent by the browser', () => {
   });
 
   it('uses the office of the signed-in user, also after sign-out', async () => {
-    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    const { result } = renderHook(() => useAuth(), { wrapper });
     await act(() => result.current.login(credentials));
     await reportSilentError('CLIENT_UNHANDLED_ERROR', 'boom');
     expect(lastTenant()).toBe('cohen-gold-law');
@@ -44,7 +53,7 @@ describe('tenant sent by the browser', () => {
   });
 
   it('does not register a new user into the office remembered on the computer', async () => {
-    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+    const { result } = renderHook(() => useAuth(), { wrapper });
     await act(() => result.current.login(credentials));
 
     await authService.register({ fullName: 'a', ...credentials });
