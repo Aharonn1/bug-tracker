@@ -85,8 +85,9 @@ builder.Services.AddRateLimiter(options =>
 
     static string ClientKey(HttpContext ctx) => TrustedClientIp.Resolve(ctx);
 
-    var perIpLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-        RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
+    var perIpLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => ReportRateLimits.IsSignedInReport(ctx)
+        ? RateLimitPartition.GetNoLimiter("signed-in-report") // נספר לפי משתמש ומשרד
+        : RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
         {
             PermitLimit = 300,
             Window = TimeSpan.FromMinutes(1),
@@ -102,8 +103,9 @@ builder.Services.AddRateLimiter(options =>
             QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
         }));
 
-    // שניהם חייבים לאשר - הבקשה נדחית אם היא עוברת את אחד הספים, לא רק את שניהם ביחד
-    options.GlobalLimiter = PartitionedRateLimiter.CreateChained(perIpLimiter, concurrencyLimiter);
+    // כולם חייבים לאשר - הבקשה נדחית אם היא עוברת אחד מהספים
+    options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+        perIpLimiter, ReportRateLimits.CreateSignedInLimiter(), concurrencyLimiter);
 
     // מחמירה יותר - login/register (הגנת brute-force על סיסמאות)
     options.AddPolicy("auth", ctx =>
@@ -115,16 +117,9 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
         }));
 
-    // ingest אנונימי - פתוח בלי אימות בכוונה (ראו הערה ב-IncidentsController),
-    // אז זה בדיוק ה-endpoint שהכי צריך תקרה משלו
-    options.AddPolicy("ingest", ctx =>
-        RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = 30,
-            Window = TimeSpan.FromMinutes(1),
-            SegmentsPerWindow = 2,
-            QueueLimit = 0,
-        }));
+    // ingest פתוח בלי אימות בכוונה (ראו הערה ב-IncidentsController), אז דיווח
+    // אנונימי מקבל תקרה משלו לפי IP. דיווח של משתמש מחובר נספר ב-GlobalLimiter
+    options.AddPolicy(ReportRateLimits.PolicyName, ReportRateLimits.AnonymousPolicy);
 
     // חקירת-AI (RcaAgentService) - בניגוד לכל שאר ה-API, כל קריאה כאן עולה
     // כסף אמיתי ב-Azure OpenAI (ועוד 2 שליפות GitHub). המגבלה הגלובלית
@@ -530,9 +525,12 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("AllowReactApp");
 
+// אחרי UseAuthentication: מגבלת הדיווחים נשענת על ה-JWT המאומת. האימות הוא
+// בדיקת חתימה בלבד (בלי DB), אז אין סיכון בכך שהוא רץ לפני המגבלה
+app.UseAuthentication();
+
 app.UseRateLimiter();
 
-app.UseAuthentication();
 app.UseAuthorization();
 
 // MapMcp חייב לבוא *אחרי* UseAuthentication/UseAuthorization (ראו סעיף 8
