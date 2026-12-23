@@ -95,8 +95,11 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
         }));
 
-    var concurrencyLimiter = PartitionedRateLimiter.Create<HttpContext, string>(_ =>
-        RateLimitPartition.GetConcurrencyLimiter("global", _ => new ConcurrencyLimiterOptions
+    var concurrencyLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => ctx.Request.Path.StartsWithSegments("/hubs")
+        // חיבור זמן-אמת הוא בקשה אחת שנשארת פתוחה כל עוד הטאב פתוח. בלי ההחרגה,
+        // 60 טאבים פתוחים תפסו את כל התקרה והשרת הפסיק לענות לכולם
+        ? RateLimitPartition.GetNoLimiter("realtime")
+        : RateLimitPartition.GetConcurrencyLimiter("global", _ => new ConcurrencyLimiterOptions
         {
             PermitLimit = globalConcurrencyLimit,
             QueueLimit = 20,
