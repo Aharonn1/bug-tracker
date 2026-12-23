@@ -3,6 +3,7 @@ import type { AuthUser, LoginRequest, RegisterRequest } from '../types/auth.type
 import { authService } from '../api/authService';
 import { AUTH_TOKEN_STORAGE_KEY } from '../config';
 import { SESSION_EXPIRED_EVENT } from '../api/sessionGuard';
+import { rememberTenantId } from '../utils/tenant';
 
 const AUTH_USER_STORAGE_KEY = 'bugtracker.authUser';
 
@@ -36,6 +37,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const persistSession = (token: string, authUser: AuthUser) => {
     localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
     localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(authUser));
+    rememberTenantId(authUser.tenantId);
     setUser(authUser);
   };
 

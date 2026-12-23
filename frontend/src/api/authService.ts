@@ -1,17 +1,18 @@
 import type { AuthResponse, LoginRequest, RegisterRequest } from '../types/auth.types';
 import { API_BASE_URL, tenantHeaders } from '../config';
 import { ApiConnectivityError } from './ApiConnectivityError';
+import { DEFAULT_TENANT_ID } from '../utils/tenant';
 
 const BASE_URL = `${API_BASE_URL}/api/Auth`;
 
-async function postAuth(path: string, body: unknown): Promise<Response> {
+async function postAuth(path: string, body: unknown, tenantId?: string): Promise<Response> {
   try {
     return await fetch(`${BASE_URL}/${path}`, {
       method: 'POST',
       headers: tenantHeaders({
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-      }),
+      }, tenantId),
       body: JSON.stringify(body),
     });
   } catch {
@@ -38,7 +39,9 @@ export const authService = {
   },
 
   async register(dto: RegisterRequest): Promise<AuthResponse> {
-    const res = await postAuth('register', dto);
+    // לא המשרד האחרון שזכור בדפדפן: נרשם חדש לא שייך אליו רק כי עובד שלו
+    // התחבר פעם באותו מחשב
+    const res = await postAuth('register', dto, DEFAULT_TENANT_ID);
 
     if (res.status >= 500) {
       throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות');

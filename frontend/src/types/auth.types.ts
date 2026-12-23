@@ -19,6 +19,8 @@ export interface AuthUser {
   email: string;
   role: UserRole;
   restrictedToAiBooklet: boolean;
+  // חסר אצל מי שהתחבר לפני שהשרת התחיל לשלוח אותו
+  tenantId?: string;
 }
 
 export interface AuthResponse {

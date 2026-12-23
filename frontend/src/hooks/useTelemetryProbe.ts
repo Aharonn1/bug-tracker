@@ -1,7 +1,8 @@
 import { useState, useCallback } from 'react';
 import { telemetryService } from '../api/telemetryService';
 import type { ClientTelemetryProbeDto, ExternalConnectivityResult, TelemetryDiagnosticReport } from '../types/telemetry.types';
-import { API_BASE_URL, TENANT_ID } from '../config';
+import { API_BASE_URL } from '../config';
+import { getReportingTenantId } from '../utils/tenant';
 import { reportHandledApiFailure } from '../utils/errorReporting';
 
 // /health ולא /api/Bugs בכוונה - זה endpoint קליל וללא אימות, בדיוק בשביל
@@ -183,7 +184,7 @@ export const useTelemetryProbe = () => {
       const connection = (navigator as any).connection;
 
       const probeDto: ClientTelemetryProbeDto = {
-        tenantId: TENANT_ID,
+        tenantId: getReportingTenantId(),
         stationId: null,
         latencyMs: connectivity.latencyMs,
         effectiveConnectionType: connection?.effectiveType ?? null,

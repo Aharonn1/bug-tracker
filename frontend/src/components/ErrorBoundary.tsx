@@ -1,6 +1,6 @@
 import React from 'react';
 import { incidentService } from '../api/incidentService';
-import { TENANT_ID } from '../config';
+import { getReportingTenantId } from '../utils/tenant';
 import { isStaleBundleSuspected } from '../utils/versionCheck';
 import { resolveSourceLocation } from '../utils/resolveSourceLocation';
 
@@ -31,7 +31,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
     incidentService
       .create({
-        tenantId: TENANT_ID,
+        tenantId: getReportingTenantId(),
         errorCode: 'CLIENT_JS_CRASH',
         errorMessage: error.message || 'שגיאת JavaScript לא מזוהה בצד הלקוח',
         stackTrace: error.stack ?? null,

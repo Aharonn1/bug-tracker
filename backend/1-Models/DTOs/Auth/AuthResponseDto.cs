@@ -7,7 +7,8 @@ public record UserResponseDto(
     string FullName,
     string Email,
     UserRole Role,
-    bool RestrictedToAiBooklet
+    bool RestrictedToAiBooklet,
+    string TenantId
 );
 
 public record AuthResponseDto(
