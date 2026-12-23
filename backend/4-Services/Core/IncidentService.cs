@@ -161,7 +161,7 @@ public class IncidentService(
         return MapToResponseDto(incident, catalog, deployments);
     }
 
-    public async Task<IncidentResponseDto> IngestIncidentAsync(CreateIncidentDto dto, CancellationToken ct = default)
+    public async Task<IncidentResponseDto> IngestIncidentAsync(CreateIncidentDto dto, CancellationToken ct = default, long? pendingReportId = null)
     {
         // חתימת ה-Fingerprint מחושבת בשרת (לא נלקחת מהלקוח) - כך שני לקוחות שונים
         // שמדווחים אותה שגיאה בדיוק מקבלים תמיד את אותה חתימה
@@ -174,7 +174,7 @@ public class IncidentService(
         await incidentLock.WaitAsync(ct);
         try
         {
-            return await IngestLockedAsync(dto, fingerprint, ct);
+            return await IngestLockedAsync(dto, fingerprint, pendingReportId, ct);
         }
         finally
         {
@@ -182,7 +182,7 @@ public class IncidentService(
         }
     }
 
-    private async Task<IncidentResponseDto> IngestLockedAsync(CreateIncidentDto dto, string fingerprint, CancellationToken ct)
+    private async Task<IncidentResponseDto> IngestLockedAsync(CreateIncidentDto dto, string fingerprint, long? pendingReportId, CancellationToken ct)
     {
         // בדיקת כפילות לפי האינדקס המורכב (TenantId, ErrorFingerprintHash) - אם
         // התקרית כבר קיימת ללקוח הזה, סופרים הישנות נוספת במקום ליצור שורה כפולה.
@@ -197,13 +197,13 @@ public class IncidentService(
 
         if (exists)
         {
-            incidentId = await ApplyToExistingIncidentAsync(dto.TenantId, fingerprint, dto, ct);
+            incidentId = await ApplyToExistingIncidentAsync(dto.TenantId, fingerprint, dto, pendingReportId, ct);
         }
         else
         {
             try
             {
-                incidentId = await CreateNewIncidentAsync(dto, fingerprint, ct);
+                incidentId = await CreateNewIncidentAsync(dto, fingerprint, pendingReportId, ct);
             }
             catch (DbUpdateException)
             {
@@ -212,7 +212,7 @@ public class IncidentService(
                 // per-process, לא משותפת ביניהם). האינדקס הייחודי ב-DB
                 // (TenantId, ErrorFingerprintHash) הוא קו ההגנה השני, גלובלי
                 context.ChangeTracker.Clear();
-                incidentId = await ApplyToExistingIncidentAsync(dto.TenantId, fingerprint, dto, ct);
+                incidentId = await ApplyToExistingIncidentAsync(dto.TenantId, fingerprint, dto, pendingReportId, ct);
             }
         }
 
@@ -232,6 +232,17 @@ public class IncidentService(
         return MapToResponseDto(saved, catalog, deployments);
     }
 
+    // המחיקה מהתור נכנסת לאותו SaveChanges של התקרית, כלומר לאותה טרנזקציה:
+    // נפילה באמצע משאירה את שניהם או אף אחד. אם שרת אחר כבר עיבד את הדיווח,
+    // המחיקה נכשלת (DbUpdateConcurrencyException) והספירה הכפולה לא נשמרת
+    private void RemoveFromQueueOnSave(long? pendingReportId)
+    {
+        if (pendingReportId is { } id)
+        {
+            context.PendingIncidentReports.Remove(new PendingIncidentReport { Id = id });
+        }
+    }
+
     private const int MaxConcurrencyRetries = 5;
 
     // מקבל קריטריון חיפוש (לא ישות כבר-טעונה!) כי הוא טוען מחדש מהתחלה בכל
@@ -239,7 +250,7 @@ public class IncidentService(
     // בדיוק בין הטעינה שלנו לשמירה: SystemErrorIncident.RowVersion (Optimistic
     // Concurrency) גורם אז ל-DbUpdateConcurrencyException - בלי retry שטוען
     // גרסה טרייה, זה היה אובדן עדכון שקט (הדיווח נזרק, לא נכתב בכלל)
-    private async Task<long> ApplyToExistingIncidentAsync(string tenantId, string fingerprint, CreateIncidentDto dto, CancellationToken ct)
+    private async Task<long> ApplyToExistingIncidentAsync(string tenantId, string fingerprint, CreateIncidentDto dto, long? pendingReportId, CancellationToken ct)
     {
         for (var attempt = 1; attempt <= MaxConcurrencyRetries; attempt++)
         {
@@ -250,6 +261,7 @@ public class IncidentService(
 
             existing.OccurrencesCount++;
             existing.LastSeenAt = DateTime.UtcNow;
+            RemoveFromQueueOnSave(pendingReportId);
 
             // מוסיפים/מעדכנים את המשתמש הזה ברשימת המדווחים - כל משתמש חדש
             // שנתקל בתקרית נשמר, ולא רק "האחרון" (רבים-לרבים, לא דריסה)
@@ -286,7 +298,7 @@ public class IncidentService(
             $"כשל בעדכון תקרית קיימת (Tenant={tenantId}, Fingerprint={fingerprint}) אחרי {MaxConcurrencyRetries} ניסיונות עקב התנגשויות מקבילות חוזרות");
     }
 
-    private async Task<long> CreateNewIncidentAsync(CreateIncidentDto dto, string fingerprint, CancellationToken ct)
+    private async Task<long> CreateNewIncidentAsync(CreateIncidentDto dto, string fingerprint, long? pendingReportId, CancellationToken ct)
     {
         var incident = new SystemErrorIncident
         {
@@ -317,6 +329,7 @@ public class IncidentService(
         }
 
         context.SystemErrorIncidents.Add(incident);
+        RemoveFromQueueOnSave(pendingReportId);
         await context.SaveChangesAsync(ct);
 
         // התראה רק על תקרית *חדשה לגמרי* (fingerprint ראשון מסוגו) - לא על
@@ -358,7 +371,7 @@ public class IncidentService(
     // רץ מנותק מהבקשה/מה-scope הנוכחי בכוונה - ה-scope שה-Ingestion Worker פתח
     // עבור הפריט הזה ייסגר ברגע ש-IngestIncidentAsync יחזיר (לפני שהקריאה הזו
     // בכלל מתחילה), אז חובה scope עצמאי חדש לגמרי, בדיוק כמו ב-Dead-Letter
-    // writers הקיימים (IncidentChannelQueue/IncidentIngestionWorker). בולע כל
+    // writer הקיים (IncidentIngestionWorker). בולע כל
     // כשל בשקט - זו תוספת-עזר, אף פעם לא אמורה להשפיע על קליטת התקרית עצמה
     private async Task RunAutoRcaInBackgroundAsync(long incidentId)
     {

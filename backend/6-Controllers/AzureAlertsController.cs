@@ -24,7 +24,7 @@ namespace MyBackendApi.Controllers;
 [AllowAnonymous]
 [EnableRateLimiting("ingest")]
 public class AzureAlertsController(
-    IncidentChannelQueue queue,
+    IncidentQueue queue,
     IConfiguration configuration,
     AppDbContext db,
     ILogger<AzureAlertsController> logger) : ControllerBase

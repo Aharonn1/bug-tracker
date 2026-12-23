@@ -19,7 +19,7 @@ namespace MyBackendApi.Controllers;
 [Authorize]
 public class IncidentsController(
     IIncidentService incidentService,
-    IncidentChannelQueue queue,
+    IncidentQueue queue,
     IRcaAgentService rcaAgentService,
     AzureServiceHealthReader serviceHealthReader,
     DeploymentHistoryService deploymentHistory,
@@ -120,6 +120,7 @@ public class IncidentsController(
     [EnableRateLimiting("ingest")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> IngestIncident(
         [FromBody] CreateIncidentDto dto,
         CancellationToken ct)
@@ -130,7 +131,7 @@ public class IncidentsController(
         // אותו הדבר לגבי ReportedByUserId - נלקח מה-JWT כאן ולא מגוף הבקשה
         var trustedDto = dto with { TenantId = tenantProvider.TenantId, ReportedByUserId = currentUserProvider.UserId };
 
-        // כתיבה לערוץ זיכרון מהיר ללא חסימת ה-HTTP Pipeline
+        // שורה אחת בטבלת התור - 202 חוזר רק אחרי שהדיווח נשמר, והעיבוד עצמו קורה ברקע
         await queue.QueueIncidentAsync(trustedDto, ct);
         return Accepted(new { message = "Incident queued for processing and automated RCA." });
     }

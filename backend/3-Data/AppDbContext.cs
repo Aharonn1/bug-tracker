@@ -21,6 +21,9 @@ public class AppDbContext(
     // עסקי מבודד-לקוח. הגישה מוגבלת ל-SiteAdmin ברמת ה-Controller בלבד
     public DbSet<FailedIncidentIngestion> FailedIncidentIngestions => Set<FailedIncidentIngestion>();
 
+    // התור הקבוע של דיווחים שממתינים לעיבוד - אותה סיבה
+    public DbSet<PendingIncidentReport> PendingIncidentReports => Set<PendingIncidentReport>();
+
     // אותה סיבה בדיוק - ביקורת/הגנת אבטחה חוצת-לקוחות, לא מבודדת-לקוח
     public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
     public DbSet<BlockedIpAddress> BlockedIpAddresses => Set<BlockedIpAddress>();

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using MyBackendApi.Data;
 using MyBackendApi.Models.DTOs.Ingestion;
 using MyBackendApi.Models.Entities;
@@ -7,81 +8,122 @@ using MyBackendApi.Services.Interfaces;
 namespace MyBackendApi.Services.Queues;
 
 public class IncidentIngestionWorker(
-    IncidentChannelQueue queue,
+    IncidentQueue queue,
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
     ILogger<IncidentIngestionWorker> logger) : BackgroundService
 {
+    private const int BatchSize = 20;
+    private const int MaxTenantIdLength = 64;
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ReleaseTimeout = TimeSpan.FromSeconds(5);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // היה consumer טורי יחיד - תקרית אחת מעובדת בכל פעם, לא משנה כמה
-        // מגיעות בו-זמנית. בעומס אמיתי זה הופך לצוואר בקבוק, ובגלל שהתור חסום
-        // (BoundedChannel עם FullMode.Wait), כש-5000 הפריטים ממתינים בתור, גם
-        // שער הקליטה המהיר (202 Accepted) מתחיל *לחסום* בפועל - בדיוק ההפך
-        // ממה שהוא נועד לעשות. כמה worker-ים קוראים מאותו Channel בו-זמנית -
-        // Channel<T> תומך בכך טבעי, כל פריט מגיע לדיוק consumer אחד.
-        //
-        // עיבוד מקביל חושף מירוץ אמיתי בבדיקת הכפילות (check-then-act) ב-
-        // IngestIncidentAsync - שם זה כבר מטופל (אינדקס ייחודי ב-DB + תפיסת
-        // DbUpdateException וניסיון חוזר כ"עדכון"), אז בטוח להפעיל כאן יותר
-        // מ-worker אחד
-        var degreeOfParallelism = configuration.GetValue<int?>("IncidentIngestion:DegreeOfParallelism") ?? 4;
-
+        // עיבוד מקביל חושף מירוץ בבדיקת הכפילות ב-IngestIncidentAsync - שם זה
+        // מטופל (נעילה בתוך התהליך + אינדקס ייחודי ב-DB), אז בטוח להפעיל כאן
+        // יותר מ-worker אחד
         var options = new ParallelOptions
         {
-            MaxDegreeOfParallelism = degreeOfParallelism,
+            MaxDegreeOfParallelism = configuration.GetValue<int?>("IncidentIngestion:DegreeOfParallelism") ?? 4,
             CancellationToken = stoppingToken,
         };
 
-        // ReadAllAsync בלי stoppingToken בכוונה: בכיבוי, Program.cs קורא ל-
-        // queue.CompleteWriting() על ApplicationStopping, וזה מסיים את ה-
-        // enumerable הזה באופן טבעי רק אחרי שכל מה שכבר בתור נוקז - לא
-        // באופן מיידי כמו שהיה קורה אם stoppingToken מועבר כאן (שמתבטל כבר
-        // בתחילת הכיבוי ומפסיק את הקריאה מהתור גם אם נשארו פריטים ממתינים).
-        // stoppingToken עדיין משמש כרשת-הצלה דרך ParallelOptions.CancellationToken -
-        // אם עיבוד פריט בודד נתקע, הוא עדיין יבוטל כשחלון הכיבוי (HostOptions.ShutdownTimeout) מתקרב לסופו
-        await Parallel.ForEachAsync(queue.ReadAllAsync(), options, async (dto, ct) =>
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                using var scope = scopeFactory.CreateScope();
-                var incidentService = scope.ServiceProvider.GetRequiredService<IIncidentService>();
-                await incidentService.IngestIncidentAsync(dto, ct);
+                var batch = await queue.ClaimBatchAsync(BatchSize, stoppingToken);
+                if (batch.Count == 0)
+                {
+                    await queue.WaitForWorkAsync(PollInterval, stoppingToken);
+                    continue;
+                }
+
+                await ProcessBatchAsync(batch, options);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                logger.LogError(ex, "כשל בעיבוד אירוע מהתור עבור ErrorCode {ErrorCode}", dto.ErrorCode);
-                await TryWriteDeadLetterAsync(dto, ex);
+                return;
             }
-        });
+            catch (Exception ex)
+            {
+                // המסד לא זמין. אסור לתת לחריגה לצאת מכאן: היא הייתה סוגרת את
+                // כל השרת (StopHost). הדיווחים נשארים בטבלה, ומנסים שוב
+                logger.LogError(ex, "כשל במשיכת דיווחים מהתור - ניסיון נוסף בעוד {Delay}", PollInterval);
+                await Task.Delay(PollInterval, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
     }
 
-    // Dead-Letter: רשת-הצלה אחרונה כדי שתקרית שנכשלה לא תלך לאיבוד בשקט -
-    // נשמרת לטבלה נפרדת ו-FailedIncidentRetryWorker ינסה שוב מאוחר יותר
-    private async Task TryWriteDeadLetterAsync(CreateIncidentDto dto, Exception ex)
+    private async Task ProcessBatchAsync(List<PendingIncidentReport> batch, ParallelOptions options)
     {
         try
         {
-            // Scope חדש ונקי - ה-scope שכשל למעלה כבר disposed (היה בתוך ה-try),
-            // וגם אם לא היה, עדיף DbContext רענן ולא אחד שאולי במצב שגוי אחרי חריגה
+            await Parallel.ForEachAsync(batch, options, async (report, ct) => await ProcessAsync(report, ct));
+        }
+        catch (OperationCanceledException) when (options.CancellationToken.IsCancellationRequested)
+        {
+            using var releaseCts = new CancellationTokenSource(ReleaseTimeout);
+            try
+            {
+                await queue.ReleaseAsync(batch.Select(r => r.Id).ToList(), releaseCts.Token);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "דיווחים שלא עובדו בכיבוי לא שוחררו - ייאספו כשתוקף התפיסה יפוג");
+            }
+            throw;
+        }
+    }
+
+    public async Task ProcessAsync(PendingIncidentReport report, CancellationToken ct)
+    {
+        CreateIncidentDto? dto = null;
+        try
+        {
+            dto = JsonSerializer.Deserialize<CreateIncidentDto>(report.DtoJson)
+                ?? throw new InvalidOperationException("DtoJson נפתר ל-null");
+
+            using var scope = scopeFactory.CreateScope();
+            var incidentService = scope.ServiceProvider.GetRequiredService<IIncidentService>();
+            await incidentService.IngestIncidentAsync(dto, ct, report.Id);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "כשל בעיבוד דיווח {ReportId} מהתור עבור ErrorCode {ErrorCode}", report.Id, dto?.ErrorCode);
+            await MoveToDeadLetterAsync(report, dto, ex);
+        }
+    }
+
+    // מעבר אחד מהתור ל-Dead-Letter, ש-FailedIncidentRetryWorker מנסה ממנו שוב.
+    // אם גם זה נכשל (המסד למטה) השורה פשוט נשארת בתור עד שתוקף התפיסה יפוג
+    private async Task MoveToDeadLetterAsync(PendingIncidentReport report, CreateIncidentDto? dto, Exception ex)
+    {
+        try
+        {
             using var scope = scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tenantId = dto?.TenantId ?? "";
             context.FailedIncidentIngestions.Add(new FailedIncidentIngestion
             {
-                TenantId = dto.TenantId,
-                DtoJson = JsonSerializer.Serialize(dto),
+                // ה-tenant של דיווח אנונימי מגיע מ-header ויכול להיות ארוך מהעמודה.
+                // בלי הקיצור השורה לא הייתה עוברת לעולם והתור היה מנסה אותה לנצח
+                TenantId = tenantId[..Math.Min(tenantId.Length, MaxTenantIdLength)],
+                DtoJson = report.DtoJson,
                 ErrorMessage = $"{ex.GetType().Name}: {ex.Message}",
             });
-            // CancellationToken.None בכוונה - זו בדיוק הרשומה שאמורה לתפוס
-            // עבודה שאבדה; אם האפליקציה באמצע כיבוי, אסור שזה יגרום לנו
-            // לפספס גם את רשת ההצלה האחרונה
+            context.PendingIncidentReports.Remove(new PendingIncidentReport { Id = report.Id });
             await context.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // השורה כבר לא בתור: שרת אחר סיים לעבד אותה, ואין מה לשמור
+            logger.LogInformation("דיווח {ReportId} כבר עובד על ידי שרת אחר", report.Id);
         }
         catch (Exception dlqEx)
         {
-            // כשל אחרון - גם כתיבת ה-Dead-Letter נכשלה, אין עוד רשת הצלה.
-            // התקרית עבור ErrorCode הזה תלך לאיבוד לחלוטין, רק מתועד בלוג
-            logger.LogError(dlqEx, "כשל בכתיבת רשומת Dead-Letter עבור ErrorCode {ErrorCode} - האירוע ילך לאיבוד", dto.ErrorCode);
+            logger.LogError(dlqEx, "דיווח {ReportId} נשאר בתור - ייעשה ניסיון נוסף", report.Id);
         }
     }
 }

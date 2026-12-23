@@ -21,31 +21,45 @@ public class FailedIncidentRetryWorker(
 
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            using var scope = scopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var failedIncidentService = scope.ServiceProvider.GetRequiredService<IFailedIncidentService>();
-
-            var pending = await context.FailedIncidentIngestions
-                .Where(f => f.ResolvedAt == null && f.AttemptCount < FailedIncidentService.MaxAttempts)
-                .OrderBy(f => f.FirstFailedAt)
-                .Take(100) // תקרת batch-per-tick - לא עובד ללא הגבלה אם ה-DLQ מצטבר
-                .ToListAsync(stoppingToken);
-
-            if (pending.Count == 0) continue;
-
-            var succeeded = 0;
-            foreach (var entry in pending)
+            try
             {
-                if (await failedIncidentService.AttemptSingleRetryAsync(entry, stoppingToken))
-                {
-                    succeeded++;
-                }
+                await RetryPendingAsync(stoppingToken);
             }
-
-            if (succeeded > 0)
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogInformation("{Count}/{Total} רשומות Dead-Letter נפרקו בהצלחה בסוויפ זה", succeeded, pending.Count);
+                // חריגה שיוצאת מ-BackgroundService סוגרת את כל השרת (StopHost) -
+                // נפילה זמנית של המסד לא צריכה לעשות את זה
+                logger.LogError(ex, "סוויפ Dead-Letter נכשל - ניסיון נוסף בעוד {Interval}", CheckInterval);
             }
+        }
+    }
+
+    private async Task RetryPendingAsync(CancellationToken stoppingToken)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var failedIncidentService = scope.ServiceProvider.GetRequiredService<IFailedIncidentService>();
+
+        var pending = await context.FailedIncidentIngestions
+            .Where(f => f.ResolvedAt == null && f.AttemptCount < FailedIncidentService.MaxAttempts)
+            .OrderBy(f => f.FirstFailedAt)
+            .Take(100) // תקרת batch-per-tick - לא עובד ללא הגבלה אם ה-DLQ מצטבר
+            .ToListAsync(stoppingToken);
+
+        if (pending.Count == 0) return;
+
+        var succeeded = 0;
+        foreach (var entry in pending)
+        {
+            if (await failedIncidentService.AttemptSingleRetryAsync(entry, stoppingToken))
+            {
+                succeeded++;
+            }
+        }
+
+        if (succeeded > 0)
+        {
+            logger.LogInformation("{Count}/{Total} רשומות Dead-Letter נפרקו בהצלחה בסוויפ זה", succeeded, pending.Count);
         }
     }
 }
