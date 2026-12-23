@@ -40,8 +40,11 @@ public class FailedIncidentRetryWorker(
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var failedIncidentService = scope.ServiceProvider.GetRequiredService<IFailedIncidentService>();
 
+        // שורה שנגעו בה בדקה האחרונה אולי מטופלת ברגע זה בשרת אחר
+        var notInProgress = DateTime.UtcNow - CheckInterval / 2;
+
         var pending = await context.FailedIncidentIngestions
-            .Where(f => f.ResolvedAt == null && f.AttemptCount < FailedIncidentService.MaxAttempts)
+            .Where(f => f.ResolvedAt == null && f.AttemptCount < FailedIncidentService.MaxAttempts && f.LastAttemptAt < notInProgress)
             .OrderBy(f => f.FirstFailedAt)
             .Take(100) // תקרת batch-per-tick - לא עובד ללא הגבלה אם ה-DLQ מצטבר
             .ToListAsync(stoppingToken);
@@ -51,6 +54,14 @@ public class FailedIncidentRetryWorker(
         var succeeded = 0;
         foreach (var entry in pending)
         {
+            // כמה שרתים מגיעים לאותה רשימה באותה דקה. רק מי שהעדכון שלו תפס את
+            // השורה מנסה אותה - אחרת אותו דיווח היה נספר פעמיים
+            var seenAttempt = entry.LastAttemptAt;
+            var claimed = await context.FailedIncidentIngestions
+                .Where(f => f.Id == entry.Id && f.ResolvedAt == null && f.LastAttemptAt == seenAttempt)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.LastAttemptAt, DateTime.UtcNow), stoppingToken);
+            if (claimed == 0) continue;
+
             if (await failedIncidentService.AttemptSingleRetryAsync(entry, stoppingToken))
             {
                 succeeded++;
