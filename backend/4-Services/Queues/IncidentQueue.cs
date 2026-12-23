@@ -32,7 +32,7 @@ public class IncidentQueue(IServiceScopeFactory scopeFactory)
         {
             using var scope = scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            context.PendingIncidentReports.Add(new PendingIncidentReport { DtoJson = JsonSerializer.Serialize(incident) });
+            context.PendingIncidentReports.Add(new PendingIncidentReport { DtoJson = JsonSerializer.Serialize(incident with { ReceivedAt = DateTime.UtcNow }) });
             await context.SaveChangesAsync(timeoutCts.Token);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)

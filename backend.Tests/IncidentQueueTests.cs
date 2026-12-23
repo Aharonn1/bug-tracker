@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using MyBackendApi.Data;
 using MyBackendApi.Exceptions;
+using MyBackendApi.Models.Common;
 using MyBackendApi.Models.DTOs.Ingestion;
 using MyBackendApi.Models.Entities;
 using MyBackendApi.Services.Auth;
@@ -33,10 +34,18 @@ public class IncidentQueueTests
         public bool IsAdminOrAbove => false;
     }
 
-    private sealed class SilentNotifications : IIncidentNotificationService
+    private sealed class RecordingNotifications : IIncidentNotificationService
     {
-        public Task NotifyNewIncidentAsync(SystemErrorIncident incident, CancellationToken ct = default) => Task.CompletedTask;
+        public List<bool> Reopened { get; } = [];
+
+        public Task NotifyIncidentOpenedAsync(SystemErrorIncident incident, bool reopened, CancellationToken ct = default)
+        {
+            Reopened.Add(reopened);
+            return Task.CompletedTask;
+        }
     }
+
+    private readonly RecordingNotifications _notifications = new();
 
     private readonly ServiceProvider _services;
 
@@ -49,7 +58,7 @@ public class IncidentQueueTests
             .AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(dbName))
             .AddScoped<ICurrentTenantProvider, NoTenant>()
             .AddScoped<ICurrentUserProvider, NoUser>()
-            .AddScoped<IIncidentNotificationService, SilentNotifications>()
+            .AddSingleton<IIncidentNotificationService>(_notifications)
             .AddScoped<IIncidentService, IncidentService>()
             .AddScoped<ErrorCatalogCacheService>()
             .AddScoped<IncidentPushNotifier>()
@@ -117,6 +126,53 @@ public class IncidentQueueTests
         Assert.Equal(2, incident.OccurrencesCount);
         Assert.Empty(context.PendingIncidentReports);
         Assert.Empty(context.FailedIncidentIngestions);
+    }
+
+    private async Task ResolveAsync(DateTime resolvedAt)
+    {
+        var context = CreateContext();
+        var incident = await context.SystemErrorIncidents.IgnoreQueryFilters().SingleAsync();
+        incident.IsResolved = true;
+        incident.Status = IncidentStatus.Closed;
+        incident.ResolvedAt = resolvedAt;
+        incident.ResolutionNotes = "fixed once";
+        await context.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task ResolvedFaultThatComesBack_IsReopened_WithOneAlert()
+    {
+        var worker = CreateWorker();
+        await worker.ProcessAsync(await EnqueueAsync("boom"), CancellationToken.None);
+        await ResolveAsync(DateTime.UtcNow);
+        var resolvedAt = DateTime.UtcNow;
+
+        await worker.ProcessAsync(await EnqueueAsync("boom"), CancellationToken.None);
+        await worker.ProcessAsync(await EnqueueAsync("boom"), CancellationToken.None);
+
+        var incident = await CreateContext().SystemErrorIncidents.IgnoreQueryFilters().SingleAsync();
+        Assert.False(incident.IsResolved);
+        Assert.Null(incident.ResolvedAt);
+        Assert.Equal(IncidentStatus.New, incident.Status);
+        Assert.Equal("fixed once", incident.ResolutionNotes);
+        Assert.True(incident.LastOpenedAt >= resolvedAt);
+        Assert.Equal([false, true], _notifications.Reopened);
+    }
+
+    [Fact]
+    public async Task ReportReceivedBeforeTheFix_DoesNotReopen()
+    {
+        var worker = CreateWorker();
+        await worker.ProcessAsync(await EnqueueAsync("boom"), CancellationToken.None);
+        var waiting = await EnqueueAsync("boom");
+        await ResolveAsync(DateTime.UtcNow);
+
+        await worker.ProcessAsync(waiting, CancellationToken.None);
+
+        var incident = await CreateContext().SystemErrorIncidents.IgnoreQueryFilters().SingleAsync();
+        Assert.True(incident.IsResolved);
+        Assert.Equal(2, incident.OccurrencesCount);
+        Assert.Equal([false], _notifications.Reopened);
     }
 
     [Fact]

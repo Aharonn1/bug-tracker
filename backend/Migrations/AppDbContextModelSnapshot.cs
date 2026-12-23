@@ -604,6 +604,9 @@ namespace MyBackendApi.Migrations
                     b.Property<bool>("IsResolved")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime>("LastOpenedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("LastSeenAt")
                         .HasColumnType("datetime2");
 
@@ -647,6 +650,9 @@ namespace MyBackendApi.Migrations
                     b.HasIndex("TenantId", "ErrorFingerprintHash")
                         .IsUnique()
                         .HasDatabaseName("IX_SystemErrorIncidents_Tenant_Fingerprint");
+
+                    b.HasIndex("TenantId", "LastOpenedAt")
+                        .HasDatabaseName("IX_SystemErrorIncidents_Tenant_LastOpenedAt");
 
                     b.ToTable("SystemErrorIncidents", (string)null);
                 });

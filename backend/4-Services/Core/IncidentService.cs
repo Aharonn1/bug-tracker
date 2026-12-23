@@ -105,7 +105,7 @@ public class IncidentService(
         var incidents = await query
             .Include(i => i.Details)
             .Include(i => i.Reporters).ThenInclude(r => r.User)
-            .OrderByDescending(i => i.CreatedAt)
+            .OrderByDescending(i => i.LastOpenedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);
@@ -130,7 +130,7 @@ public class IncidentService(
         CancellationToken ct = default)
     {
         var query = BuildVisibleIncidentsQuery(restrictToUserId, excludeSiteAdminOnlyIncidents);
-        return await query.CountAsync(i => i.CreatedAt > since, ct);
+        return await query.CountAsync(i => i.LastOpenedAt > since, ct);
     }
 
     // תג המספר ליד "סקירת משרדים" בניווט - סך התקריות הפתוחות חוצות-הלקוחות,
@@ -263,6 +263,18 @@ public class IncidentService(
             existing.LastSeenAt = DateTime.UtcNow;
             RemoveFromQueueOnSave(pendingReportId);
 
+            // תקלה שסומנה כפתורה וחזרה נפתחת מחדש. ResolutionNotes נשאר, כדי
+            // שיראו מה נוסה בפעם הקודמת. דיווח שהתקבל לפני הסגירה ורק עובד
+            // אחריה הוא לא חזרה של התקלה
+            var reopened = existing.IsResolved && (dto.ReceivedAt is null || dto.ReceivedAt > existing.ResolvedAt);
+            if (reopened)
+            {
+                existing.IsResolved = false;
+                existing.Status = IncidentStatus.New;
+                existing.ResolvedAt = null;
+                existing.LastOpenedAt = DateTime.UtcNow;
+            }
+
             // מוסיפים/מעדכנים את המשתמש הזה ברשימת המדווחים - כל משתמש חדש
             // שנתקל בתקרית נשמר, ולא רק "האחרון" (רבים-לרבים, לא דריסה)
             if (dto.ReportedByUserId.HasValue)
@@ -282,6 +294,8 @@ public class IncidentService(
             try
             {
                 await context.SaveChangesAsync(ct);
+                // בלי סוכן ה-AI בכוונה: הוא רץ אוטומטית רק על תקלה חדשה לגמרי
+                if (reopened) await AlertAsync(existing, reopened: true, ct);
                 return existing.IncidentId;
             }
             catch (DbUpdateConcurrencyException) when (attempt < MaxConcurrencyRetries)
@@ -332,31 +346,9 @@ public class IncidentService(
         RemoveFromQueueOnSave(pendingReportId);
         await context.SaveChangesAsync(ct);
 
-        // התראה רק על תקרית *חדשה לגמרי* (fingerprint ראשון מסוגו) - לא על
-        // הישנות (ApplyToExistingIncidentAsync סופר OccurrencesCount בלי להתריע).
-        // כשל בשליחה לעולם לא אמור להפיל את קליטת התקרית - היא כבר נשמרה למעלה
-        try
-        {
-            await notificationService.NotifyNewIncidentAsync(incident, ct);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "כשל בשליחת התראת תקרית חדשה {IncidentId} - התקרית עצמה נשמרה בהצלחה", incident.IncidentId);
-        }
+        await AlertAsync(incident, reopened: false, ct);
 
-        // אותו שיקול בדיוק כמו האימייל למעלה - best-effort, לעולם לא מפיל את
-        // קליטת התקרית. אם אין אף client מחובר לקבוצת ה-tenant הזו כרגע (או
-        // שה-WebSocket חסום ברשת ארגונית), הפולינג האיטי יותר עדיין יביא עדכון
-        try
-        {
-            await pushNotifier.NotifyNewIncidentAsync(incident.TenantId);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "כשל בדחיפת עדכון בזמן-אמת עבור תקרית {IncidentId} - הלקוחות עדיין יקבלו עדכון בפולינג", incident.IncidentId);
-        }
-
-        // אותו שיקול בדיוק: רק על fingerprint חדש לגמרי, לא על הישנות - כך
+        // רק על fingerprint חדש לגמרי, לא על הישנות - כך
         // שסוכן ה-AI לא רץ שוב על כל occurrence נוסף של אותה תקרית בדיוק.
         // לא מוקטר (await) בכוונה - רץ ברקע, לא תופס slot של ה-ingestion
         // worker לכל משך קריאת ה-AI (שניות עד עשרות שניות)
@@ -366,6 +358,31 @@ public class IncidentService(
         }
 
         return incident.IncidentId;
+    }
+
+    // התראה על תקלה חדשה או על תקלה פתורה שחזרה, ולא על כל הישנות (שם רק
+    // המונה עולה). כשל כאן לעולם לא מפיל את הקליטה - התקרית כבר נשמרה
+    private async Task AlertAsync(SystemErrorIncident incident, bool reopened, CancellationToken ct)
+    {
+        try
+        {
+            await notificationService.NotifyIncidentOpenedAsync(incident, reopened, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "כשל בשליחת התראה על תקרית {IncidentId} - התקרית עצמה נשמרה בהצלחה", incident.IncidentId);
+        }
+
+        // אם אין אף client מחובר (או שה-WebSocket חסום ברשת ארגונית), הפולינג
+        // האיטי יותר עדיין יביא את העדכון
+        try
+        {
+            await pushNotifier.NotifyNewIncidentAsync(incident.TenantId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "כשל בדחיפת עדכון בזמן-אמת עבור תקרית {IncidentId} - הלקוחות עדיין יקבלו עדכון בפולינג", incident.IncidentId);
+        }
     }
 
     // רץ מנותק מהבקשה/מה-scope הנוכחי בכוונה - ה-scope שה-Ingestion Worker פתח
@@ -518,6 +535,7 @@ public class IncidentService(
             i.OccurrencesCount,
             i.CreatedAt,
             i.LastSeenAt,
+            i.LastOpenedAt,
             i.ResolvedAt,
             i.ResolutionNotes,
             i.Details?.RawPayload,

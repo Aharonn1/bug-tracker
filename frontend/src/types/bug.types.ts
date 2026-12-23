@@ -97,6 +97,8 @@ export interface SystemIncident {
   occurrencesCount: number;
   createdAt: string;
   lastSeenAt: string;
+  // זמן היצירה, או הזמן שבו התקלה חזרה אחרי שסומנה כפתורה
+  lastOpenedAt: string;
   resolvedAt: string | null;
   resolutionNotes: string | null;
   rawPayload: string | null;

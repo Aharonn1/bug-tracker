@@ -15,7 +15,7 @@ public class IncidentNotificationService(
     ErrorCatalogCacheService catalogCache,
     ILogger<IncidentNotificationService> logger) : IIncidentNotificationService
 {
-    public async Task NotifyNewIncidentAsync(SystemErrorIncident incident, CancellationToken ct = default)
+    public async Task NotifyIncidentOpenedAsync(SystemErrorIncident incident, bool reopened, CancellationToken ct = default)
     {
         var apiKey = configuration["SendGrid:ApiKey"];
         var fromEmail = configuration["SendGrid:FromEmail"];
@@ -45,17 +45,17 @@ public class IncidentNotificationService(
 
         var catalog = await catalogCache.GetByCodeAsync(incident.ErrorCode, ct);
 
-        var subject = $"[תקרית חדשה] {incident.ErrorCode} - {incident.TenantId}";
+        var subject = $"[{(reopened ? "תקלה שנפתרה חזרה" : "תקרית חדשה")}] {incident.ErrorCode} - {incident.TenantId}";
         var body =
             $"""
-            תקרית חדשה התגלתה במערכת (לא הישנות של תקרית קיימת):
+            {(reopened ? "תקלה שסומנה כפתורה חזרה ונפתחה מחדש:" : "תקרית חדשה התגלתה במערכת (לא הישנות של תקרית קיימת):")}
 
             לקוח/משרד: {incident.TenantId}
             קוד שגיאה: {incident.ErrorCode}
             חומרה: {catalog?.SeverityLevel.ToString() ?? "Medium"}
             הודעה: {incident.ErrorMessage}
             מספר תיק: {incident.CaseNumber ?? "ללא"}
-            זמן התרחשות: {incident.CreatedAt:yyyy-MM-dd HH:mm:ss} UTC
+            זמן התרחשות: {incident.LastSeenAt:yyyy-MM-dd HH:mm:ss} UTC
             מזהה תקרית: {incident.IncidentId}
 
             הודעה אוטומטית ממערכת ניטור התקלות.
