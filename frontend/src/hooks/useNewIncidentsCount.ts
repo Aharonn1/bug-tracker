@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { incidentService } from '../api/incidentService';
 
 const POLL_INTERVAL_MS = 2 * 60 * 1000; // 2 דקות
+// כשה-push מחובר הוא זה שמעדכן את התג, והפולינג נשאר רק כרשת ביטחון
+const POLL_INTERVAL_WITH_PUSH_MS = 10 * 60 * 1000; // 10 דקות
 const QUERY_KEY = ['newIncidentsCount'];
 // אותו עיקרון בדיוק כמו ב-useVersionCheck/ConnectionDiagnosticBanner - תג
 // ניווט לא קריטי כמו רשימת התקריות עצמה, אז לא צריך להתחרות איתה על הרשת
@@ -13,7 +15,11 @@ const INITIAL_DELAY_MS = 5000;
 // דריסה מקומית מיידית של המטמון (queryClient.setQueryData) אחרי שהצד
 // שקורא ל-hook כבר סימן בשרת "נצפה" (ראו App.tsx) - אין טעם לחכות
 // לפולינג הבא כדי שהתג ייעלם, וגם לא צריך קריאת רשת נוספת בשביל זה
-export function useNewIncidentsCount() {
+//
+// pushCoversAll - האם ה-push מחובר ומכסה את כל מה שהמשתמש רואה. כשהוא לא
+// מחובר (למשל WebSocket חסום) חוזרים לפולינג המהיר
+export function useNewIncidentsCount(pushCoversAll: boolean) {
+  const pollInterval = pushCoversAll ? POLL_INTERVAL_WITH_PUSH_MS : POLL_INTERVAL_MS;
   const queryClient = useQueryClient();
   const [initialDelayElapsed, setInitialDelayElapsed] = useState(false);
 
@@ -26,7 +32,7 @@ export function useNewIncidentsCount() {
     queryKey: QUERY_KEY,
     queryFn: () => incidentService.getNewCount(),
     enabled: initialDelayElapsed,
-    refetchInterval: initialDelayElapsed ? POLL_INTERVAL_MS : false,
+    refetchInterval: initialDelayElapsed ? pollInterval : false,
     refetchIntervalInBackground: false,
   });
 

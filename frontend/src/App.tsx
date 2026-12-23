@@ -167,10 +167,13 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
   // ייעודי לספירה בצד השרת, לא תלוי בעמוד שנטען כרגע
   const openIncidentsCount = incidents.filter(i => !i.isResolved).length;
 
-  const { newCount, resetToZero } = useNewIncidentsCount();
-  const { officesOpenCount, blockedIpsCount } = useSiteAdminBadgeCounts(user.role === UserRole.SiteAdmin);
   // תוספת לצד הפולינג הקיים (לא תחליף) - ראו הערה בתוך ה-hook עצמו
-  useIncidentPushUpdates();
+  const pushConnected = useIncidentPushUpdates();
+  const isSiteAdmin = user.role === UserRole.SiteAdmin;
+  // השרת דוחף רק לקבוצת המשרד של המשתמש, ו-SiteAdmin סופר תקריות מכל
+  // המשרדים - אז אצלו ה-push לא מכסה הכל והפולינג נשאר מהיר
+  const { newCount, resetToZero } = useNewIncidentsCount(pushConnected && !isSiteAdmin);
+  const { officesOpenCount, blockedIpsCount } = useSiteAdminBadgeCounts(isSiteAdmin);
 
   // מסמן "נצפה" פעם אחת בלבד לכל "ביקור" בתוך מסך התקריות - לא בכל קליק
   // על עימוד/סינון כל עוד עדיין שם (loading מתחלף גם בהם, לא רק בכניסה
