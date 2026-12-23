@@ -32,7 +32,9 @@ export const authService = {
 
     if (!res.ok) {
       const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.message || 'אימייל או סיסמה שגויים');
+      // השרת מחזיר ProblemDetails, וההסבר למשתמש (חשבון נעול, אימייל בכמה
+      // משרדים) נמצא ב-detail
+      throw new Error(errorData?.detail || errorData?.message || 'אימייל או סיסמה שגויים');
     }
 
     return res.json();

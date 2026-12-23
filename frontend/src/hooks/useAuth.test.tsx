@@ -61,3 +61,10 @@ it('keeps the user signed in after the page is reopened', async () => {
   expect(auth.user?.tenantId).toBe('office-a');
   expect(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe('office-a');
 });
+
+it('shows the reason the server gives when sign-in is refused', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'הסבר מהשרת' }), { status: 409 })));
+  renderApp();
+
+  await expect(signIn('office-a')).rejects.toThrow('הסבר מהשרת');
+});
