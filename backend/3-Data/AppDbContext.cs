@@ -27,6 +27,7 @@ public class AppDbContext(
     // אותה סיבה בדיוק - ביקורת/הגנת אבטחה חוצת-לקוחות, לא מבודדת-לקוח
     public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
     public DbSet<BlockedIpAddress> BlockedIpAddresses => Set<BlockedIpAddress>();
+    public DbSet<Invitation> Invitations => Set<Invitation>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     // שוב אותה סיבה - לוג תפעולי חוצה-לקוחות (ראו הסבר ב-AzureAlertOccurrence)
@@ -81,6 +82,7 @@ public class AppDbContext(
         // לפי אימייל בזמן login לא "יטעה" בין לקוחות שונים בעתיד. הבדיקה עצמה
         // (AuthService) חייבת להשתמש ב-IgnoreQueryFilters אם היא רצה בלי בקשת
         // HTTP פעילה (כרגע אינה, כך שאין בכך צורך)
+        modelBuilder.Entity<Invitation>().HasQueryFilter(i => i.TenantId == CurrentTenantId || CurrentUserIsSiteAdmin);
         modelBuilder.Entity<User>().HasQueryFilter(u => u.TenantId == CurrentTenantId || CurrentUserIsSiteAdmin);
 
         // יומן קריאות-כלי-MCP - מבודד-לקוח כמו הישויות העסקיות למעלה (לא

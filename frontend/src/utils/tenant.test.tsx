@@ -2,7 +2,6 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authService } from '../api/authService';
 import { AuthProvider, useAuth } from '../hooks/useAuth';
 import { reportSilentError } from './errorReporting';
 
@@ -50,13 +49,5 @@ describe('tenant sent by the browser', () => {
     act(() => result.current.logout());
     await reportSilentError('CLIENT_UNHANDLED_ERROR', 'boom');
     expect(lastTenant()).toBe('cohen-gold-law');
-  });
-
-  it('does not register a new user into the office remembered on the computer', async () => {
-    const { result } = renderHook(() => useAuth(), { wrapper });
-    await act(() => result.current.login(credentials));
-
-    await authService.register({ fullName: 'a', ...credentials });
-    expect(lastTenant()).toBe('default-tenant');
   });
 });

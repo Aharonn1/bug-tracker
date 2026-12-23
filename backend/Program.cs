@@ -124,6 +124,16 @@ builder.Services.AddRateLimiter(options =>
     // אנונימי מקבל תקרה משלו לפי IP. דיווח של משתמש מחובר נספר ב-GlobalLimiter
     options.AddPolicy(ReportRateLimits.PolicyName, ReportRateLimits.AnonymousPolicy);
 
+    // כל הזמנה שולחת מייל אמיתי מהכתובת שלנו לכתובת שהמשתמש בחר
+    options.AddPolicy("invite", ctx =>
+        RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(5),
+            SegmentsPerWindow = 2,
+            QueueLimit = 0,
+        }));
+
     // חקירת-AI (RcaAgentService) - בניגוד לכל שאר ה-API, כל קריאה כאן עולה
     // כסף אמיתי ב-Azure OpenAI (ועוד 2 שליפות GitHub). המגבלה הגלובלית
     // למעלה מגינה על עומס-שרת, לא על עלות - בלי תקרה ייעודית, לחיצות חוזרות
@@ -311,6 +321,8 @@ builder.Services.AddScoped<ICurrentTenantProvider, HttpContextTenantProvider>();
 // שני דומיינים שונים: Static Web App מול App Service)
 // ==========================================
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IInvitationService, InvitationService>();
+builder.Services.AddScoped<IInvitationEmailSender, InvitationEmailSender>();
 builder.Services.AddScoped<ICurrentUserProvider, HttpContextCurrentUserProvider>();
 
 var jwtSecretKey = builder.Configuration["Jwt:SecretKey"];

@@ -2,8 +2,8 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MyBackendApi.Models.DTOs.Auth;
 
-// אותה מדיניות אורך כמו RegisterRequestDto/ChangePasswordRequestDto (12
-// תווים, בלי כללי מורכבות) - ראו שם להסבר המלא (NIST SP 800-63B)
+// אורך מינימלי של 12 ולא כללי מורכבות, בהתאם ל-NIST SP 800-63B: אורך הוא גורם
+// החוזק המשמעותי ביותר, וכללי מורכבות דוחפים לדפוסים צפויים ("Password1!")
 public record ResetPasswordRequestDto(
     [Required] string Token,
     [Required][MinLength(12)] string NewPassword

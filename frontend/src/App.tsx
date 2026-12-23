@@ -13,7 +13,7 @@ import { ConnectionDiagnosticBanner } from './components/ConnectionDiagnosticBan
 import { DbOutageBanner } from './components/DbOutageBanner';
 import { NewVersionBanner } from './components/NewVersionBanner';
 import { LoginForm } from './components/LoginForm';
-import { RegisterForm } from './components/RegisterForm';
+import { AcceptInvitationForm } from './components/AcceptInvitationForm';
 import { ForgotPasswordForm } from './components/ForgotPasswordForm';
 import { ResetPasswordForm } from './components/ResetPasswordForm';
 import { AuthBrandPanel } from './components/AuthBrandPanel';
@@ -33,6 +33,7 @@ const NewBugPage = lazy(() => import('./pages/NewBugPage'));
 const NetworkDiagnosticsPage = lazy(() => import('./pages/NetworkDiagnosticsPage'));
 const SecurityTrustPage = lazy(() => import('./pages/SecurityTrustPage'));
 const OfficesOverviewPage = lazy(() => import('./pages/OfficesOverviewPage'));
+const TeamPage = lazy(() => import('./pages/TeamPage'));
 const LoginSecurityPage = lazy(() => import('./pages/LoginSecurityPage'));
 const AiEngineeringUpdatesPage = lazy(() => import('./pages/AiEngineeringUpdatesPage'));
 
@@ -49,6 +50,10 @@ function getResetTokenFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get('resetToken');
 }
 
+function getInviteTokenFromUrl(): string | null {
+  return new URLSearchParams(window.location.search).get('inviteToken');
+}
+
 const AuthGate: React.FC = () => {
   // useState עם אתחול עצל (לא useRef(...).current) - קריאת ref.current
   // בזמן render היא לא בטוחה (React Compiler ו-lint גם מסמנים את זה
@@ -56,18 +61,19 @@ const AuthGate: React.FC = () => {
   // useState(fn) מבטיח הרצה פעם אחת בלבד ב-mount, ונשאר יציב לאורך זמן -
   // בדיוק מה שהיה נחוץ כאן, בלי לגעת ב-ref בזמן render
   const [initialResetToken] = useState(getResetTokenFromUrl);
-  const [mode, setMode] = useState<'login' | 'register' | 'forgot-password' | 'reset-password'>(
-    initialResetToken ? 'reset-password' : 'login'
+  const [initialInviteToken] = useState(getInviteTokenFromUrl);
+  const [mode, setMode] = useState<'login' | 'accept-invitation' | 'forgot-password' | 'reset-password'>(
+    initialResetToken ? 'reset-password' : initialInviteToken ? 'accept-invitation' : 'login'
   );
   const { sessionExpiredMessage } = useAuth();
 
   // מנקים את ה-query param מהכתובת אחרי שקראנו אותו - רענון מקרי של הדף לא
   // אמור להציג שוב את מסך האיפוס עם טוקן שכבר אולי נוצל
   useEffect(() => {
-    if (initialResetToken) {
+    if (initialResetToken || initialInviteToken) {
       window.history.replaceState({}, '', window.location.pathname);
     }
-  }, [initialResetToken]);
+  }, [initialResetToken, initialInviteToken]);
 
   return (
     <main style={{
@@ -120,12 +126,11 @@ const AuthGate: React.FC = () => {
           )}
           {mode === 'login' && (
             <LoginForm
-              onSwitchToRegister={() => setMode('register')}
               onSwitchToForgotPassword={() => setMode('forgot-password')}
             />
           )}
-          {mode === 'register' && (
-            <RegisterForm onSwitchToLogin={() => setMode('login')} />
+          {mode === 'accept-invitation' && initialInviteToken && (
+            <AcceptInvitationForm token={initialInviteToken} onDone={() => setMode('login')} />
           )}
           {mode === 'forgot-password' && (
             <ForgotPasswordForm onBackToLogin={() => setMode('login')} />
@@ -236,6 +241,8 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
           {currentView === 'azure-health' && <AzureInfrastructureHealthPage />}
 
           {currentView === 'offices' && <OfficesOverviewPage />}
+
+          {currentView === 'team' && <TeamPage />}
 
           {currentView === 'login-security' && <LoginSecurityPage />}
 

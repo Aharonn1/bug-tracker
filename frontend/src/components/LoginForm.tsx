@@ -4,11 +4,10 @@ import { ApiConnectivityError } from '../api/ApiConnectivityError';
 import { reportSilentError } from '../utils/errorReporting';
 
 interface LoginFormProps {
-  onSwitchToRegister: () => void;
   onSwitchToForgotPassword: () => void;
 }
 
-export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onSwitchToForgotPassword }) => {
+export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToForgotPassword }) => {
   const { login, loading } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -140,20 +139,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onSwit
         {loading ? 'מתחבר...' : 'התחבר'}
       </button>
 
-      <button
-        type="button"
-        onClick={onSwitchToRegister}
-        style={{
-          padding: '10px',
-          backgroundColor: 'transparent',
-          color: '#94a3b8',
-          border: 'none',
-          cursor: 'pointer',
-          fontSize: '13px',
-        }}
-      >
-        אין לך חשבון? הרשמה למערכת
-      </button>
+      <p style={{ margin: 0, textAlign: 'center', fontSize: '13px', color: '#94a3b8' }}>
+        עוד אין לך חשבון? בקש/י הזמנה ממנהל/ת המשרד
+      </p>
     </form>
   );
 };

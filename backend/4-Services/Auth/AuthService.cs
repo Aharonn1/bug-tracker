@@ -1,6 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -247,50 +246,6 @@ public class AuthService(
         return BuildAuthResponse(user);
     }
 
-    public async Task<AuthResponseDto> RegisterAsync(RegisterRequestDto dto, CancellationToken ct = default)
-    {
-        await EnsureIpNotBlockedAsync(ct);
-
-        try
-        {
-            // IgnoreQueryFilters בכוונה - ההתחברות מזהה את המשרד לפי האימייל, אז
-            // אימייל חדש חייב להיות ייחודי בכל המשרדים ולא רק בנוכחי
-            var emailTaken = await context.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == dto.Email, ct);
-            if (emailTaken) throw new EmailAlreadyExistsException(dto.Email);
-
-            var user = new User
-            {
-                FullName = dto.FullName,
-                Email = dto.Email,
-                Role = UserRole.User,
-                TenantId = context.CurrentTenantId
-            };
-            user.PasswordHash = Hasher.HashPassword(user, dto.Password);
-
-            context.Users.Add(user);
-
-            try
-            {
-                await context.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException)
-            {
-                // חלון מירוץ נדיר: שתי הרשמות בו-זמנית עם אותו אימייל באותו
-                // לקוח, שתיהן עברו את הבדיקה למעלה לפני שהראשונה נשמרה.
-                // האינדקס הייחודי ב-DB תופס את זה - מתורגם להודעה ברורה
-                // במקום 500 גנרי
-                throw new EmailAlreadyExistsException(dto.Email);
-            }
-
-            return BuildAuthResponse(user);
-        }
-        catch (Exception ex) when (IsDatabaseConnectivityException(ex))
-        {
-            RecordDbOutage(ex, "ניסיון הרשמה", dto.Email);
-            throw;
-        }
-    }
-
     private void RecordDbOutage(Exception ex, string action, string email)
     {
         // CurrentTenantId נגזר מה-header/JWT בלבד (לא דורש DB) - בטוח לקרוא לו
@@ -332,11 +287,11 @@ public class AuthService(
 
     private async Task CreateAndSendResetTokenAsync(User user, CancellationToken ct)
     {
-        var rawToken = GenerateRawToken();
+        var rawToken = OneTimeToken.Generate();
         context.PasswordResetTokens.Add(new PasswordResetToken
         {
             UserId = user.Id,
-            TokenHash = HashToken(rawToken),
+            TokenHash = OneTimeToken.Hash(rawToken),
             ExpiresAt = DateTime.UtcNow.Add(ResetTokenValidity)
         });
         await context.SaveChangesAsync(ct);
@@ -350,7 +305,7 @@ public class AuthService(
     // המייל של המשתמש הספציפי הזה
     public async Task ResetPasswordAsync(ResetPasswordRequestDto dto, CancellationToken ct = default)
     {
-        var tokenHash = HashToken(dto.Token);
+        var tokenHash = OneTimeToken.Hash(dto.Token);
 
         var resetToken = await context.PasswordResetTokens
             .IgnoreQueryFilters()
@@ -371,15 +326,6 @@ public class AuthService(
 
         await context.SaveChangesAsync(ct);
     }
-
-    private static string GenerateRawToken()
-    {
-        var bytes = RandomNumberGenerator.GetBytes(32);
-        return Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
-    }
-
-    private static string HashToken(string rawToken) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
 
     // אותו דפוס בדיוק כמו IncidentNotificationService (SendGrid כבר מוגדר
     // ועובד במערכת עבור התראות תקריות) - כשל שליחה לא אמור להפיל את הבקשה
