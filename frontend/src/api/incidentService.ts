@@ -1,16 +1,31 @@
-import type { CreateIncidentDto, DbOutageEntry, PagedResult, SystemIncident } from "../types/bug.types";
+import type { CreateIncidentDto, DbOutageEntry, IncidentFilters, IncidentStats, OfficeIncidentSummary, PagedResult, SystemIncident } from "../types/bug.types";
 import { getReportingTenantId } from '../utils/tenant';
 import { AI_TIMEOUT_MS, request } from './apiClient';
 
 export const incidentService = {
-  getAll(unresolvedOnly?: boolean, subsystem?: string, page = 1, pageSize = 50): Promise<PagedResult<SystemIncident>> {
+  getAll({ unresolvedOnly, severity, createdOn }: Partial<IncidentFilters>, page = 1, pageSize = 50): Promise<PagedResult<SystemIncident>> {
     const params = new URLSearchParams();
     if (unresolvedOnly) params.append('unresolvedOnly', 'true');
-    if (subsystem) params.append('subsystem', subsystem);
+    if (severity) params.append('severity', String(severity));
+    if (createdOn) params.append('createdOn', createdOn);
     params.append('page', String(page));
     params.append('pageSize', String(pageSize));
 
     return request(`Incidents?${params.toString()}`, 'שגיאה בטעינת אירועי מערכת');
+  },
+
+  getStats(unresolvedOnly: boolean): Promise<IncidentStats> {
+    return request(`Incidents/stats?unresolvedOnly=${unresolvedOnly}`, 'שגיאה בטעינת ספירת התקלות');
+  },
+
+  getOfficeSummaries(): Promise<OfficeIncidentSummary[]> {
+    return request('Incidents/offices', 'שגיאה בטעינת תקלות המשרדים');
+  },
+
+  getByOffice(tenantId: string, page: number, pageSize: number): Promise<PagedResult<SystemIncident>> {
+    return request(
+      `Incidents/offices/${encodeURIComponent(tenantId)}?page=${page}&pageSize=${pageSize}`,
+      'שגיאה בטעינת תקלות המשרד');
   },
 
   getNewCount(): Promise<{ newCount: number }> {

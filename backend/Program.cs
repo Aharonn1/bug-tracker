@@ -281,6 +281,8 @@ builder.Services.AddHealthChecks()
 builder.Services.AddScoped<IBugService, BugService>();
 builder.Services.AddScoped<IIncidentService, IncidentService>();
 builder.Services.AddScoped<IIncidentNotificationService, IncidentNotificationService>();
+builder.Services.AddSingleton<IncidentAlertQueue>();
+builder.Services.AddSingleton<IIncidentAlertSender, SendGridIncidentAlertSender>();
 builder.Services.AddScoped<IUserDirectoryService, UserDirectoryService>();
 builder.Services.AddScoped<IFailedIncidentService, FailedIncidentService>();
 builder.Services.AddScoped<ILoginSecurityService, LoginSecurityService>();
@@ -365,6 +367,8 @@ builder.Services.AddScoped<IncidentPushNotifier>();
 // ==========================================
 builder.Services.AddSingleton<IncidentQueue>();
 builder.Services.AddSingleton<ErrorDeduplicationService>();
+// לפני IncidentIngestionWorker: שירותים נעצרים בסדר הפוך, וזה צריך להיעצר אחריו
+builder.Services.AddHostedService<IncidentAlertWorker>();
 builder.Services.AddHostedService<IncidentIngestionWorker>();
 
 // יומן זיכרון-בלבד לתקריות "אין גישה ל-DB" - ראו הערה ב-DbOutageLog.cs.

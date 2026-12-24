@@ -119,6 +119,29 @@ export interface SystemIncident {
   reportedByUsers: IncidentReporter[];
 }
 
+// ספירות על כל התקלות בשרת, לא רק על העמוד שנטען
+export interface IncidentStats {
+  openCount: number;
+  openCriticalCount: number;
+  severityCounts: Partial<Record<IncidentSeverity, number>>;
+  // 14 הימים האחרונים. day הוא YYYY-MM-DD לפי UTC
+  daily: { day: string; count: number }[];
+}
+
+export interface OfficeIncidentSummary {
+  tenantId: string;
+  totalCount: number;
+  openCount: number;
+  severityCounts: Partial<Record<IncidentSeverity, number>>;
+}
+
+export interface IncidentFilters {
+  unresolvedOnly: boolean;
+  severity: IncidentSeverity | null;
+  // YYYY-MM-DD לפי UTC
+  createdOn: string | null;
+}
+
 export interface DbOutageEntry {
   occurredAt: string;
   exceptionType: string;

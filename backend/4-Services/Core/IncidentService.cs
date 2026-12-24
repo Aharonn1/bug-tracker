@@ -24,6 +24,10 @@ public class IncidentService(
     ILogger<IncidentService> logger) : IIncidentService
 {
     private const int MaxPageSize = 200;
+    private const int TrendDays = 14;
+    private const string MainOfficeTenantId = "default-tenant";
+    // המשרדים המדומים של "בדיקת עומס משרדים" (SCALE_TEST_TENANT_PREFIX בפרונט)
+    private const string ScaleTestTenantPrefix = "scale-test-tenant-";
 
     // נעילה בתוך-תהליך לכל (tenant, fingerprint) - זה מה שבאמת פותר את מירוץ
     // ה-dedup תחת עיבוד מקביל (ראו IncidentIngestionWorker): כמה worker-ים
@@ -72,11 +76,10 @@ public class IncidentService(
         bool excludeSiteAdminOnlyIncidents = false,
         int page = 1,
         int pageSize = 50,
+        IncidentSeverity? severity = null,
+        DateTime? createdOn = null,
         CancellationToken ct = default)
     {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
-
         var query = BuildVisibleIncidentsQuery(restrictToUserId, excludeSiteAdminOnlyIncidents);
 
         if (unresolvedOnly == true)
@@ -100,12 +103,39 @@ public class IncidentService(
             query = query.Where(i => errorCodesForSubsystem.Contains(i.ErrorCode));
         }
 
+        if (severity.HasValue)
+        {
+            var catalogs = await catalogCache.GetAllAsync(ct);
+            // קוד שלא בקטלוג מוצג כ-Medium (ראו SeverityOf), אז Medium הוא "כל השאר"
+            var isMedium = severity == IncidentSeverity.Medium;
+            var codes = catalogs.Values
+                .Where(c => isMedium ? c.SeverityLevel != IncidentSeverity.Medium : c.SeverityLevel == severity)
+                .Select(c => c.ErrorCode)
+                .ToList();
+            query = query.Where(i => codes.Contains(i.ErrorCode) != isMedium);
+        }
+
+        if (createdOn.HasValue)
+        {
+            var from = createdOn.Value.Date;
+            var to = from.AddDays(1);
+            query = query.Where(i => i.CreatedAt >= from && i.CreatedAt < to);
+        }
+
+        return await ToPageAsync(query, query.OrderByDescending(i => i.LastOpenedAt), page, pageSize, ct);
+    }
+
+    private async Task<PagedResultDto<IncidentResponseDto>> ToPageAsync(
+        IQueryable<SystemErrorIncident> query, IOrderedQueryable<SystemErrorIncident> ordered, int page, int pageSize, CancellationToken ct)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
         var totalCount = await query.CountAsync(ct);
 
-        var incidents = await query
+        var incidents = await ordered
             .Include(i => i.Details)
             .Include(i => i.Reporters).ThenInclude(r => r.User)
-            .OrderByDescending(i => i.LastOpenedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);
@@ -133,13 +163,88 @@ public class IncidentService(
         return await query.CountAsync(i => i.LastOpenedAt > since, ct);
     }
 
-    // תג המספר ליד "סקירת משרדים" בניווט - סך התקריות הפתוחות חוצות-הלקוחות,
-    // תמיד מסונן מפעילות SiteAdmin (excludeSiteAdminOnlyIncidents קבוע true)
-    // בלי תלות בתפקיד המזמין בפועל, כי זה בדיוק מה שהעמוד עצמו מציג
+    private static IncidentSeverity SeverityOf(string errorCode, IReadOnlyDictionary<string, ErrorCatalog> catalogs) =>
+        catalogs.GetValueOrDefault(errorCode)?.SeverityLevel ?? IncidentSeverity.Medium;
+
+    // המספרים והגרפים במסך התקלות. נספרים כאן ולא בדפדפן, כי הדפדפן מחזיק רק
+    // עמוד אחד. unresolvedOnly משפיע על הפילוחים, כמו על הרשימה שמתחתיהם
+    public async Task<IncidentStatsDto> GetIncidentStatsAsync(
+        bool unresolvedOnly = false,
+        int? restrictToUserId = null,
+        bool excludeSiteAdminOnlyIncidents = false,
+        CancellationToken ct = default)
+    {
+        var visible = BuildVisibleIncidentsQuery(restrictToUserId, excludeSiteAdminOnlyIncidents);
+        var catalogs = await catalogCache.GetAllAsync(ct);
+
+        var groups = await visible
+            .GroupBy(i => new { i.ErrorCode, i.IsResolved })
+            .Select(g => new { g.Key.ErrorCode, g.Key.IsResolved, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var trendStart = DateTime.UtcNow.Date.AddDays(1 - TrendDays);
+        var daily = await visible
+            .Where(i => i.CreatedAt >= trendStart && (!unresolvedOnly || !i.IsResolved))
+            .GroupBy(i => i.CreatedAt.Date)
+            .Select(g => new { Day = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        var countByDay = daily.ToDictionary(d => d.Day, d => d.Count);
+
+        var open = groups.Where(g => !g.IsResolved).ToList();
+        return new IncidentStatsDto(
+            open.Sum(g => g.Count),
+            open.Where(g => SeverityOf(g.ErrorCode, catalogs) == IncidentSeverity.Critical).Sum(g => g.Count),
+            (unresolvedOnly ? open : groups)
+                .GroupBy(g => (int)SeverityOf(g.ErrorCode, catalogs))
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Count)),
+            Enumerable.Range(0, TrendDays)
+                .Select(offset => trendStart.AddDays(offset))
+                .Select(day => new DailyIncidentCountDto(DateOnly.FromDateTime(day), countByDay.GetValueOrDefault(day)))
+                .ToList());
+    }
+
+    // התקלות שמופיעות ב"סקירת משרדים". תקלה בלי מדווח מזוהה (למשל לפני
+    // התחברות) נספרת למשרד שלה; תקלה שרק ה-SiteAdmin דיווח עליה היא בדיקה ולא
+    // פעילות של המשרד. המשרד הראשי הפוך: ה-SiteAdmin הוא העובד שלו, ומה שבלי
+    // מדווח הוא התראות תשתית של Azure ולא תקלה של משרד
+    private IQueryable<SystemErrorIncident> BuildOfficeIncidentsQuery() =>
+        context.SystemErrorIncidents.AsNoTracking()
+            .Where(i => !i.TenantId.StartsWith(ScaleTestTenantPrefix))
+            .Where(i => i.TenantId == MainOfficeTenantId
+                ? i.Reporters.Any()
+                : !i.Reporters.Any() || i.Reporters.Any(r => r.User.Role != UserRole.SiteAdmin));
+
+    public async Task<IReadOnlyList<OfficeIncidentSummaryDto>> GetOfficeSummariesAsync(CancellationToken ct = default)
+    {
+        var catalogs = await catalogCache.GetAllAsync(ct);
+        var groups = await BuildOfficeIncidentsQuery()
+            .GroupBy(i => new { i.TenantId, i.ErrorCode, i.IsResolved })
+            .Select(g => new { g.Key.TenantId, g.Key.ErrorCode, g.Key.IsResolved, Count = g.Count() })
+            .ToListAsync(ct);
+
+        return groups
+            .GroupBy(g => g.TenantId)
+            .Select(office => new OfficeIncidentSummaryDto(
+                office.Key,
+                office.Sum(g => g.Count),
+                office.Where(g => !g.IsResolved).Sum(g => g.Count),
+                office.GroupBy(g => (int)SeverityOf(g.ErrorCode, catalogs))
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Count))))
+            .ToList();
+    }
+
+    // הפתוחות קודם, כדי שתקלה פתוחה ישנה לא תיקבר מאחורי תקלות שכבר נפתרו
+    public Task<PagedResultDto<IncidentResponseDto>> GetOfficeIncidentsAsync(
+        string tenantId, int page = 1, int pageSize = 50, CancellationToken ct = default)
+    {
+        var query = BuildOfficeIncidentsQuery().Where(i => i.TenantId == tenantId);
+        return ToPageAsync(query, query.OrderBy(i => i.IsResolved).ThenByDescending(i => i.LastOpenedAt), page, pageSize, ct);
+    }
+
+    // תג המספר ליד "סקירת משרדים" בניווט - בדיוק התקלות הפתוחות שהעמוד עצמו מציג
     public async Task<int> GetOfficesOpenIncidentsCountAsync(CancellationToken ct = default)
     {
-        var query = BuildVisibleIncidentsQuery(restrictToUserId: null, excludeSiteAdminOnlyIncidents: true);
-        return await query.CountAsync(i => !i.IsResolved, ct);
+        return await BuildOfficeIncidentsQuery().CountAsync(i => !i.IsResolved, ct);
     }
 
     public async Task<IncidentResponseDto?> GetIncidentByIdAsync(long id, int? restrictToUserId = null, CancellationToken ct = default)

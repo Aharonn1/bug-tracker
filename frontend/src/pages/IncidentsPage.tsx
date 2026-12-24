@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { IncidentSeverity, type SystemIncident } from '../types/bug.types';
+import { IncidentSeverity, type IncidentFilters, type IncidentStats, type SystemIncident } from '../types/bug.types';
 import { colors, radius } from '../styles/theme';
 import { getEmployeeReporters } from '../constants/tenantDisplayNames';
 import { SectionHeader } from '../components/ui/SectionHeader';
@@ -7,7 +7,7 @@ import { OpsSummaryPanel } from '../components/OpsSummaryPanel';
 import { UserActivitySummary } from '../components/UserActivitySummary';
 import { KeyMetricsRow } from '../components/metrics/KeyMetricsRow';
 import { SeverityBreakdownCard } from '../components/metrics/SeverityBreakdownCard';
-import { IncidentTrendCard, dayKeyOf } from '../components/metrics/IncidentTrendCard';
+import { IncidentTrendCard, formatDay } from '../components/metrics/IncidentTrendCard';
 import { IncidentTable } from '../components/IncidentTable';
 import { Pager } from '../components/ui/Pager';
 
@@ -20,6 +20,7 @@ const SEVERITY_LABELS: Record<IncidentSeverity, string> = {
 
 interface IncidentsPageProps {
   incidents: SystemIncident[];
+  stats: IncidentStats | undefined;
   totalCount: number;
   page: number;
   setPage: (page: number) => void;
@@ -27,14 +28,15 @@ interface IncidentsPageProps {
   loading: boolean;
   fetching: boolean;
   error: string | null;
-  unresolvedOnly: boolean;
-  setUnresolvedOnly: (value: boolean) => void;
+  filters: IncidentFilters;
+  setFilters: (change: Partial<IncidentFilters>) => void;
   resolveIncident: (id: number, resolutionNotes?: string) => void;
   reload: () => void;
 }
 
 export const IncidentsPage: React.FC<IncidentsPageProps> = ({
   incidents,
+  stats,
   totalCount,
   page,
   setPage,
@@ -42,14 +44,13 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
   loading,
   fetching,
   error,
-  unresolvedOnly,
-  setUnresolvedOnly,
+  filters,
+  setFilters,
   resolveIncident,
   reload,
 }) => {
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
-  const [selectedSeverity, setSelectedSeverity] = useState<IncidentSeverity | null>(null);
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const { unresolvedOnly, severity: selectedSeverity, createdOn: selectedDay } = filters;
 
   // תצוגת "פעילות עובדים" מיועדת למנהל/ת המשרד - לא רלוונטי להציג שם את
   // ה-SiteAdmin (מנהל-על חוצה-לקוחות): הפעילות שלו היא בדיקות/ניהול, לא
@@ -70,26 +71,19 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
     return counts;
   }, [incidents]);
 
+  // חומרה ויום מסוננים בשרת, על כל התקלות. הסינון לפי משתמש הוא רק בתוך
+  // העמוד שנטען, כמו פילוח המשתמשים שממנו בוחרים
   const visibleIncidents = useMemo(() => {
-    let result = incidents;
-    if (selectedUser) {
-      result = selectedUser === 'לא מזוהה'
-        ? result.filter((i) => i.reportedByUsers.length === 0)
-        : result.filter((i) => i.reportedByUsers.some((r) => r.userName === selectedUser));
-    }
-    if (selectedSeverity !== null) {
-      result = result.filter((i) => i.severity === selectedSeverity);
-    }
-    if (selectedDay) {
-      result = result.filter((i) => dayKeyOf(i.createdAt) === selectedDay);
-    }
-    return result;
-  }, [incidents, selectedUser, selectedSeverity, selectedDay]);
+    if (!selectedUser) return incidents;
+    return selectedUser === 'לא מזוהה'
+      ? incidents.filter((i) => i.reportedByUsers.length === 0)
+      : incidents.filter((i) => i.reportedByUsers.some((r) => r.userName === selectedUser));
+  }, [incidents, selectedUser]);
 
   const activeFilters = [
     selectedUser && { key: 'user', label: `משתמש: ${selectedUser}`, clear: () => setSelectedUser(null) },
-    selectedSeverity !== null && { key: 'severity', label: `חומרה: ${SEVERITY_LABELS[selectedSeverity]}`, clear: () => setSelectedSeverity(null) },
-    selectedDay && { key: 'day', label: `יום: ${new Date(selectedDay).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })}`, clear: () => setSelectedDay(null) },
+    selectedSeverity !== null && { key: 'severity', label: `חומרה: ${SEVERITY_LABELS[selectedSeverity]}`, clear: () => setFilters({ severity: null }) },
+    selectedDay && { key: 'day', label: `יום: ${formatDay(selectedDay)}`, clear: () => setFilters({ createdOn: null }) },
   ].filter((f): f is { key: string; label: string; clear: () => void } => !!f);
 
   const selectStyle: React.CSSProperties = {
@@ -113,7 +107,7 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
               <input
                 type="checkbox"
                 checked={unresolvedOnly}
-                onChange={(e) => setUnresolvedOnly(e.target.checked)}
+                onChange={(e) => setFilters({ unresolvedOnly: e.target.checked })}
                 style={{ cursor: 'pointer', accentColor: colors.accent }}
               />
               תקלות פתוחות בלבד
@@ -143,17 +137,17 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
           יהפוך לבעיה אמיתית בעתיד, זה ידרוש endpoint ייעודי לאגרגציה בצד
           השרת במקום לחשב מהרשימה שכבר הגיעה */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '24px' }}>
-        <KeyMetricsRow incidents={incidents} />
+        <KeyMetricsRow stats={stats} />
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(280px, 1.4fr)', gap: '16px' }}>
           <SeverityBreakdownCard
-            incidents={incidents}
+            severityCounts={stats?.severityCounts ?? {}}
             selectedSeverity={selectedSeverity}
-            onSelectSeverity={setSelectedSeverity}
+            onSelectSeverity={(severity) => setFilters({ severity })}
           />
           <IncidentTrendCard
-            incidents={incidents}
+            daily={stats?.daily ?? []}
             selectedDay={selectedDay}
-            onSelectDay={setSelectedDay}
+            onSelectDay={(createdOn) => setFilters({ createdOn })}
           />
         </div>
       </div>
@@ -190,7 +184,7 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
             color: colors.textSecondary,
           }}
         >
-          <span>מציג {visibleIncidents.length} תקלות לפי:</span>
+          <span>מציג {selectedUser ? `${visibleIncidents.length} תקלות מהעמוד הנוכחי` : `${totalCount} תקלות`} לפי:</span>
           {activeFilters.map((f) => (
             <span
               key={f.key}
@@ -229,7 +223,7 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
             </span>
           ))}
           <button
-            onClick={() => { setSelectedUser(null); setSelectedSeverity(null); setSelectedDay(null); }}
+            onClick={() => { setSelectedUser(null); setFilters({ severity: null, createdOn: null }); }}
             style={{
               marginRight: 'auto',
               padding: '4px 10px',

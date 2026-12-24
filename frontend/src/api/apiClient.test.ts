@@ -32,7 +32,7 @@ describe('requests on a weak connection', () => {
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => new Response(new ReadableStream({
       start: (stream) => init.signal!.addEventListener('abort', () => stream.error(new Error('aborted'))),
     }))));
-    const load = expect(incidentService.getAll()).rejects.toThrow(TIMEOUT_ERROR_MESSAGE);
+    const load = expect(incidentService.getAll({})).rejects.toThrow(TIMEOUT_ERROR_MESSAGE);
     await vi.advanceTimersByTimeAsync(30_000);
     await load;
   });
@@ -55,7 +55,7 @@ describe('requests on a weak connection', () => {
 
   it('reports a failed request without downloading the source map', async () => {
     respond(500);
-    const error = await incidentService.getAll().catch((err) => err);
+    const error = await incidentService.getAll({}).catch((err) => err);
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}'));
     vi.stubGlobal('fetch', fetchMock);
     reportHandledApiFailure(error);
