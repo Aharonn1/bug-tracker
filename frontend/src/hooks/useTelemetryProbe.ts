@@ -141,7 +141,8 @@ function measureFrameJankMs(sampleWindowMs = 600): Promise<number | null> {
 // כשגם השרת שלנו לא עונה, אי אפשר לבקש ממנו אבחנה - אבל כבר יש לנו מקומית
 // את תוצאות ה-ping, אז אפשר לבנות אבחנה בסיסית בלי להסתיר את הבאנר לגמרי
 function buildFallbackReport(dto: ClientTelemetryProbeDto): TelemetryDiagnosticReport {
-  if (dto.pingFailures > 0) {
+  // כשל בודד רגיל ברשת סלולרית - אותו סף כמו בשרת (TelemetryAnalysisService)
+  if (dto.pingFailures >= 2) {
     const lossPercent = Math.round((100 * dto.pingFailures) / dto.pingAttempts);
     return {
       statusColor: 'Red',

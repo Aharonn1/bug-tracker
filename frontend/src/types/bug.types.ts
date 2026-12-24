@@ -49,6 +49,8 @@ export interface CreateBugDto {
   description: string;
   systemModule: string;
   priority: BugPriority;
+  // מזהה הדיווח: שליחה חוזרת עם אותו מזהה לא יוצרת באג נוסף
+  clientRequestId: string;
 }
 
 // תואם ל-enum IncidentSeverity בבקאנד - ראו הערה מעל BugPriority

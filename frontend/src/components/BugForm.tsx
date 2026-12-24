@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useBugs } from '../hooks/useBugs';
 import { BugPriority } from '../types/bug.types';
 
@@ -14,18 +14,25 @@ export const BugForm: React.FC<BugFormProps> = ({ onBugCreated }) => {
   const [priority, setPriority] = useState<BugPriority>(BugPriority.Medium);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // אותו תוכן שומר על אותו מזהה גם בלחיצה חוזרת אחרי כישלון; תוכן ששונה הוא
+  // דיווח חדש
+  const requestRef = useRef<{ content: string; id: string } | null>(null);
+  const requestIdFor = (content: string): string => {
+    if (requestRef.current?.content !== content) {
+      requestRef.current = { content, id: crypto.randomUUID() };
+    }
+    return requestRef.current.id;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) return;
 
     try {
       setIsSubmitting(true);
-      await addBug({
-        title,
-        description,
-        systemModule,
-        priority,
-      });
+      const bug = { title, description, systemModule, priority };
+      await addBug({ ...bug, clientRequestId: requestIdFor(JSON.stringify(bug)) });
+      requestRef.current = null;
       setTitle('');
       setDescription('');
       if (onBugCreated) onBugCreated();

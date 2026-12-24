@@ -1,6 +1,8 @@
 import { incidentService } from '../api/incidentService';
 import { getReportingTenantId } from './tenant';
 import type { CreateIncidentDto } from '../types/bug.types';
+import { ApiConnectivityError } from '../api/ApiConnectivityError';
+import { ApiResponseError } from '../api/apiClient';
 import { SessionExpiredError } from '../api/SessionExpiredError';
 import { resolveSourceLocation } from './resolveSourceLocation';
 
@@ -111,6 +113,13 @@ export async function reportSilentError(
 export function reportHandledApiFailure(err: unknown) {
   if (err instanceof SessionExpiredError) return;
   const message = err instanceof Error ? err.message : String(err);
+  // כשל רשת או תשובת שגיאה מהשרת הם לא באג בקוד הדפדפן, אז אין stack לפענח.
+  // הפענוח מוריד מפת קוד של מאות KB, בדיוק כשהרשת של הלקוח חלשה
+  if (err instanceof ApiConnectivityError || err instanceof ApiResponseError) {
+    reportSilentError('CLIENT_HANDLED_API_FAILURE', message, null,
+      err instanceof ApiResponseError ? { request: err.request } : undefined);
+    return;
+  }
   const stack = err instanceof Error ? err.stack : undefined;
   reportSilentError('CLIENT_HANDLED_API_FAILURE', message, stack);
 }

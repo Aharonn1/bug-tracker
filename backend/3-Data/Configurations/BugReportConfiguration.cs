@@ -19,5 +19,14 @@ public class BugReportConfiguration : IEntityTypeConfiguration<BugReport>
         // Filter על TenantId, ממוין לפי CreatedAt) עושה סריקה מלאה של הטבלה.
         // TenantId ראשון כי זה תמיד חלק מהסינון; CreatedAt שני כי זה סדר התצוגה
         builder.HasIndex(b => new { b.TenantId, b.CreatedAt });
+
+        // מפורש, כי בלעדיו EF מוותר עליו לטובת האינדקס המסונן שלמטה, ושאילתת
+        // "הבאגים שלי" לא יכולה להשתמש במסונן
+        builder.HasIndex(b => b.ReportedByUserId);
+
+        // לפי משתמש: מזהה שמגיע ממשתמש אחד לא יכול לחסום דיווח של אחר
+        builder.HasIndex(b => new { b.ReportedByUserId, b.ClientRequestId })
+            .IsUnique()
+            .HasFilter("[ClientRequestId] IS NOT NULL");
     }
 }
