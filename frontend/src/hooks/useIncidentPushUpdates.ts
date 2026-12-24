@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import * as signalR from '@microsoft/signalr';
 import { API_BASE_URL, AUTH_TOKEN_STORAGE_KEY } from '../config';
@@ -10,9 +10,11 @@ const HUB_URL = `${API_BASE_URL}/hubs/incidents`;
 // ניתוק זמני) הפולינג האיטי יותר עדיין מביא עדכון בסוף - בדיוק אותו עיקרון
 // resilience כמו שאר האפליקציה (fallback, לא נקודת-כשל יחידה).
 // withAutomaticReconnect כבר נותן ניסיונות חיבור-מחדש מובנים - לא צריך
-// לממש את זה ידנית
-export function useIncidentPushUpdates() {
+// לממש את זה ידנית.
+// מחזיר האם החיבור פעיל כרגע, כדי שהפולינג יוכל להאט רק כשיש מי שמחליף אותו
+export function useIncidentPushUpdates(): boolean {
   const queryClient = useQueryClient();
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
@@ -37,13 +39,29 @@ export function useIncidentPushUpdates() {
       queryClient.invalidateQueries({ queryKey: ['incidents'] });
     });
 
-    connection.start().catch(() => {
+    let disposed = false;
+    const updateConnected = (value: boolean) => {
+      if (!disposed) setConnected(value);
+    };
+
+    connection.onreconnecting(() => updateConnected(false));
+    connection.onclose(() => updateConnected(false));
+    connection.onreconnected(() => {
+      updateConnected(true);
+      // תקריות שנוצרו בזמן הניתוק לא נדחפו אלינו
+      queryClient.invalidateQueries({ queryKey: ['newIncidentsCount'] });
+    });
+
+    connection.start().then(() => updateConnected(true)).catch(() => {
       // best-effort בכוונה - אם זה נכשל (למשל WebSocket חסום), הפולינג
       // הקיים עדיין עובד בלעדיו, אז אין צורך ב-retry ידני כאן
     });
 
     return () => {
+      disposed = true;
       connection.stop();
     };
   }, [queryClient]);
+
+  return connected;
 }

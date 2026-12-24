@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { incidentService } from '../api/incidentService';
 
-const POLL_INTERVAL_MS = 60_000;
+// 3 דקות: רץ אצל כל משתמש מחובר, וכמעט תמיד אין מה להציג. בחזרה לטאב
+// הבדיקה עדיין רצה מיד
+const POLL_INTERVAL_MS = 3 * 60 * 1000;
 // אותו עיקרון בדיוק כמו ב-useVersionCheck/ConnectionDiagnosticBanner - דיליי
 // התחלתי כדי שהבדיקה הזו (best-effort, לא קריטית) לא תתחרה ברשת עם טעינת
 // רשימת התקריות האמיתית, באותה שנייה שהמשתמש הכי צריך אותה מהר
