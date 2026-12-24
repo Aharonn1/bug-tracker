@@ -4,6 +4,7 @@ import { QueryCache, QueryClient, QueryClientProvider, MutationCache } from '@ta
 import './index.css'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+import { TIMEOUT_ERROR_MESSAGE } from './api/apiClient'
 import { AuthProvider } from './hooks/useAuth.tsx'
 import { registerGlobalErrorHandlers } from './utils/globalErrorHandlers'
 import { flushPendingReports, reportHandledApiFailure } from './utils/errorReporting'
@@ -26,6 +27,10 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
+      // כישלון מיידי שווה 3 ניסיונות, אבל כל מגבלת זמן שנגמרה כבר עלתה חצי
+      // דקה - ניסיון אחד נוסף ואז הודעה, במקום שתי דקות של טעינה
+      retry: (failureCount, err) =>
+        failureCount < (err instanceof Error && err.message === TIMEOUT_ERROR_MESSAGE ? 1 : 3),
     },
   },
 })

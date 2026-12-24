@@ -1,12 +1,9 @@
 import type { CreateIncidentDto, DbOutageEntry, IncidentFilters, IncidentStats, OfficeIncidentSummary, PagedResult, SystemIncident } from "../types/bug.types";
-import { API_BASE_URL, tenantHeaders } from '../config';
-import { throwIfSessionExpired } from './sessionGuard';
 import { getReportingTenantId } from '../utils/tenant';
-
-const BASE_URL = `${API_BASE_URL}/api/Incidents`;
+import { AI_TIMEOUT_MS, request } from './apiClient';
 
 export const incidentService = {
-  async getAll({ unresolvedOnly, severity, createdOn }: Partial<IncidentFilters>, page = 1, pageSize = 50): Promise<PagedResult<SystemIncident>> {
+  getAll({ unresolvedOnly, severity, createdOn }: Partial<IncidentFilters>, page = 1, pageSize = 50): Promise<PagedResult<SystemIncident>> {
     const params = new URLSearchParams();
     if (unresolvedOnly) params.append('unresolvedOnly', 'true');
     if (severity) params.append('severity', String(severity));
@@ -14,132 +11,68 @@ export const incidentService = {
     params.append('page', String(page));
     params.append('pageSize', String(pageSize));
 
-    const res = await fetch(`${BASE_URL}?${params.toString()}`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת אירועי מערכת (${res.status})`); }
-    return res.json();
+    return request(`Incidents?${params.toString()}`, 'שגיאה בטעינת אירועי מערכת');
   },
 
-  async getStats(unresolvedOnly: boolean): Promise<IncidentStats> {
-    const res = await fetch(`${BASE_URL}/stats?unresolvedOnly=${unresolvedOnly}`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת ספירת התקלות (${res.status})`); }
-    return res.json();
+  getStats(unresolvedOnly: boolean): Promise<IncidentStats> {
+    return request(`Incidents/stats?unresolvedOnly=${unresolvedOnly}`, 'שגיאה בטעינת ספירת התקלות');
   },
 
-  async getOfficeSummaries(): Promise<OfficeIncidentSummary[]> {
-    const res = await fetch(`${BASE_URL}/offices`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת תקלות המשרדים (${res.status})`); }
-    return res.json();
+  getOfficeSummaries(): Promise<OfficeIncidentSummary[]> {
+    return request('Incidents/offices', 'שגיאה בטעינת תקלות המשרדים');
   },
 
-  async getByOffice(tenantId: string, page: number, pageSize: number): Promise<PagedResult<SystemIncident>> {
-    const res = await fetch(`${BASE_URL}/offices/${encodeURIComponent(tenantId)}?page=${page}&pageSize=${pageSize}`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת תקלות המשרד (${res.status})`); }
-    return res.json();
+  getByOffice(tenantId: string, page: number, pageSize: number): Promise<PagedResult<SystemIncident>> {
+    return request(
+      `Incidents/offices/${encodeURIComponent(tenantId)}?page=${page}&pageSize=${pageSize}`,
+      'שגיאה בטעינת תקלות המשרד');
   },
 
-  async getNewCount(): Promise<{ newCount: number }> {
-    const res = await fetch(`${BASE_URL}/new-count`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת ספירת תקריות חדשות (${res.status})`); }
-    return res.json();
+  getNewCount(): Promise<{ newCount: number }> {
+    return request('Incidents/new-count', 'שגיאה בטעינת ספירת תקריות חדשות');
   },
 
-  async getOfficesOpenCount(): Promise<{ newCount: number }> {
-    const res = await fetch(`${BASE_URL}/offices-open-count`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת ספירת תקריות פתוחות (${res.status})`); }
-    return res.json();
+  getOfficesOpenCount(): Promise<{ newCount: number }> {
+    return request('Incidents/offices-open-count', 'שגיאה בטעינת ספירת תקריות פתוחות');
   },
 
   // לא נוגע ב-DB בכלל בצד השרת - עובד גם כשבסיס הנתונים לגמרי לא זמין,
   // כל עוד יש טוקן תקף (אימות JWT לא דורש DB)
-  async getDbOutageLog(): Promise<DbOutageEntry[]> {
-    const res = await fetch(`${BASE_URL}/db-outage-log`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת יומן זמינות בסיס הנתונים (${res.status})`); }
-    return res.json();
+  getDbOutageLog(): Promise<DbOutageEntry[]> {
+    return request('Incidents/db-outage-log', 'שגיאה בטעינת יומן זמינות בסיס הנתונים');
   },
 
-  async getById(id: number): Promise<SystemIncident> {
-    const res = await fetch(`${BASE_URL}/${id}`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`אירוע #${id} לא נמצא (${res.status})`); }
-    return res.json();
+  getById(id: number): Promise<SystemIncident> {
+    return request(`Incidents/${id}`, `אירוע #${id} לא נמצא`);
   },
 
-  async create(dto: CreateIncidentDto): Promise<{ message: string }> {
-    const res = await fetch(`${BASE_URL}/ingest`, {
+  create(dto: CreateIncidentDto): Promise<{ message: string }> {
+    return request('Incidents/ingest', 'כשל בדיווח תקלת מערכת', {
       method: 'POST',
-      headers: tenantHeaders({
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      }, getReportingTenantId()),
-      body: JSON.stringify(dto),
+      body: dto,
+      tenantId: getReportingTenantId(),
     });
-
-    if (!res.ok) {
-      throwIfSessionExpired(res);
-      const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.message || `כשל בדיווח תקלת מערכת (${res.status})`);
-    }
-
-    return res.json();
   },
 
-  async resolve(id: number, resolutionNotes?: string): Promise<void> {
-    const res = await fetch(`${BASE_URL}/${id}/resolve`, {
+  resolve(id: number, resolutionNotes?: string): Promise<void> {
+    return request(`Incidents/${id}/resolve`, `כשל בסימון פתרון תקלה #${id}`, {
       method: 'PATCH',
-      headers: tenantHeaders({ 'Accept': 'application/json', 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ resolutionNotes: resolutionNotes || null }),
+      body: { resolutionNotes: resolutionNotes || null },
     });
-
-    if (!res.ok) {
-      throwIfSessionExpired(res);
-      const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.message || `כשל בסימון פתרון תקלה #${id} (${res.status})`);
-    }
   },
 
   // force=true (כפתור "חקור מחדש") מדלג גם על הדוח השמור בתקרית וגם על
   // מטמון 10 הדקות בשרת - תמיד מריץ ניתוח טרי אמיתי מול ה-AI
-  async diagnoseWithAgent(id: number, force = false): Promise<{
+  diagnoseWithAgent(id: number, force = false): Promise<{
     incidentId: number;
     errorCode: string;
     caseNumber: string | null;
     agentReport: string;
     analyzedAt: string;
   }> {
-    const res = await fetch(`${BASE_URL}/${id}/diagnose-agent${force ? '?force=true' : ''}`, {
+    return request(`Incidents/${id}/diagnose-agent${force ? '?force=true' : ''}`, `כשל בהפעלת סוכן AI עבור אירוע #${id}`, {
       method: 'POST',
-      headers: tenantHeaders({ 'Accept': 'application/json' })
+      timeoutMs: AI_TIMEOUT_MS,
     });
-
-    if (!res.ok) {
-      throwIfSessionExpired(res);
-      const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.detail || errorData?.message || `כשל בהפעלת סוכן AI עבור אירוע #${id} (${res.status})`);
-    }
-
-    return res.json();
   },
 };

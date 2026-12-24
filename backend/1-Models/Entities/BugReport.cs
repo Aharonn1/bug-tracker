@@ -30,4 +30,7 @@ public class BugReport : AuditableEntity
     public int? ReportedByUserId { get; set; }
 
     public virtual User? ReportedByUser { get; set; }
+
+    // מונע רישום כפול כשהדיווח נשמר אבל התשובה אבדה בדרך והדפדפן שלח שוב
+    public Guid? ClientRequestId { get; set; }
 }

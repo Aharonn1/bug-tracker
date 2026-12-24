@@ -94,6 +94,20 @@ describe('background requests of one open tab', () => {
     expect(countOf('new-count')).toBeGreaterThanOrEqual(29);
   });
 
+  it('keeps trying to connect after a failed start, more and more slowly', async () => {
+    hub.start.mockRejectedValue(new Error('offline'));
+    renderHook(() => useIncidentPushUpdates(), { wrapper: wrapper() });
+    await advance(10 * 60 * 1000);
+    expect(hub.start.mock.calls.length).toBeGreaterThanOrEqual(8);
+    expect(hub.start.mock.calls.length).toBeLessThanOrEqual(25);
+
+    hub.start.mockResolvedValue(undefined);
+    await advance(90_000);
+    const callsWhenConnected = hub.start.mock.calls.length;
+    await advance(5 * 60 * 1000);
+    expect(hub.start.mock.calls.length).toBe(callsWhenConnected);
+  });
+
   it('returns to the fast poll when push drops, and catches up on reconnect', async () => {
     renderHook(() => useNewIncidentsCount(useIncidentPushUpdates()), { wrapper: wrapper() });
     await advance(10_000);

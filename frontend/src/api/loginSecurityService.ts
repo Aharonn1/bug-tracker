@@ -1,52 +1,23 @@
 import type { BlockedIpSummary, LoginAttemptSummary } from '../types/loginSecurity.types';
-import { API_BASE_URL, tenantHeaders } from '../config';
-import { throwIfSessionExpired } from './sessionGuard';
-
-const BASE_URL = `${API_BASE_URL}/api/LoginSecurity`;
+import { request } from './apiClient';
 
 export const loginSecurityService = {
-  async getAttempts(): Promise<LoginAttemptSummary[]> {
-    const res = await fetch(`${BASE_URL}/attempts`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת ניסיונות התחברות (${res.status})`); }
-    return res.json();
+  getAttempts(): Promise<LoginAttemptSummary[]> {
+    return request('LoginSecurity/attempts', 'שגיאה בטעינת ניסיונות התחברות');
   },
 
-  async getBlockedIps(): Promise<BlockedIpSummary[]> {
-    const res = await fetch(`${BASE_URL}/blocked-ips`, {
-      headers: tenantHeaders({ 'Accept': 'application/json' })
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת כתובות IP חסומות (${res.status})`); }
-    return res.json();
+  getBlockedIps(): Promise<BlockedIpSummary[]> {
+    return request('LoginSecurity/blocked-ips', 'שגיאה בטעינת כתובות IP חסומות');
   },
 
-  async unblock(ip: string): Promise<void> {
-    const res = await fetch(`${BASE_URL}/blocked-ips/${encodeURIComponent(ip)}/unblock`, {
+  unblock(ip: string): Promise<void> {
+    return request(`LoginSecurity/blocked-ips/${encodeURIComponent(ip)}/unblock`, `כשל בביטול חסימה עבור ${ip}`, { method: 'POST' });
+  },
+
+  block(ip: string, durationHours: number): Promise<void> {
+    return request(`LoginSecurity/blocked-ips/${encodeURIComponent(ip)}/block`, `כשל בחסימת ${ip}`, {
       method: 'POST',
-      headers: tenantHeaders(),
+      body: { durationHours },
     });
-
-    if (!res.ok) {
-      throwIfSessionExpired(res);
-      const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.message || `כשל בביטול חסימה עבור ${ip} (${res.status})`);
-    }
-  },
-
-  async block(ip: string, durationHours: number): Promise<void> {
-    const res = await fetch(`${BASE_URL}/blocked-ips/${encodeURIComponent(ip)}/block`, {
-      method: 'POST',
-      headers: tenantHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ durationHours }),
-    });
-
-    if (!res.ok) {
-      throwIfSessionExpired(res);
-      const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.message || `כשל בחסימת ${ip} (${res.status})`);
-    }
   },
 };

@@ -4,11 +4,17 @@ namespace MyBackendApi.Services.Core;
 
 public class TelemetryAnalysisService
 {
+    // חלק מהלקוחות עובדים דרך רשת סלולרית, ושם 50-300ms וכשל בודד הם מצב רגיל.
+    // Red פותח תקרית למשרד, אז הוא שמור לחיבור שבאמת קשה לעבוד איתו
+    private const int MinPingFailures = 2;
+    private const double SlowLatencyMs = 400;
+    private const double UnusableLatencyMs = 1000;
+
     public TelemetryDiagnosticReport AnalyzeClientMetrics(ClientTelemetryProbeDto dto)
     {
         // 1. זיהוי ניתוקים בפועל (Packet Loss) - עדיפות עליונה, כי זה חמור מאיטיות רגילה
         // ומקורו כמעט תמיד בספק האינטרנט (ISP), לא במחשב או בראוטר המקומי
-        if (dto.PingAttempts > 0 && dto.PingFailures > 0)
+        if (dto.PingAttempts > 0 && dto.PingFailures >= MinPingFailures)
         {
             var lossPercent = (int)Math.Round(100.0 * dto.PingFailures / dto.PingAttempts);
             return new TelemetryDiagnosticReport(
@@ -20,29 +26,28 @@ public class TelemetryAnalysisService
             );
         }
 
-        // 2. זיהוי ניתוק או שיהוי חריג ברשת - הסף מחמיר (100ms) כי המערכת שלנו
-        // עתירת נתונים ודורשת חיבור מהיר ויציב, לא רק גלישה רגילה
-        if (dto.LatencyMs > 100 || dto.EffectiveConnectionType == "2g" || dto.EffectiveConnectionType == "3g")
+        // 2. שיהוי חריג ברשת. לפי הזמן שנמדד בלבד: EffectiveConnectionType הוא
+        // הערכה של הדפדפן, ו-"3g" מופיע גם בחיבור סלולרי שעובד היטב
+        if (dto.LatencyMs > UnusableLatencyMs)
         {
             return new TelemetryDiagnosticReport(
                 StatusColor: "Red",
-                SummaryTitle: "חיבור האינטרנט בעמדה זו איטי או מקוטע",
-                ActionableRecommendation: "זוהתה תעבורת רשת לקויה במשרד (זמן תגובה: " + (int)dto.LatencyMs + "ms, מעל הסף של 100ms הנדרש למערכת). מומלץ לבדוק את חיבור ה-Wi-Fi/כבל הרשת או להפעיל מחדש את הראוטר.",
+                SummaryTitle: "חיבור האינטרנט איטי מאוד",
+                ActionableRecommendation: "זמן התגובה לשרת הוא " + (int)dto.LatencyMs + "ms, ופעולות עלולות להיכשל. בחיבור סלולרי כדאי לעבור למקום עם קליטה טובה יותר; ברשת משרדית כדאי לבדוק את ה-Wi-Fi או את הראוטר.",
                 IsIssueLocalToClient: true,
-                IsFixableByRestart: true
+                IsFixableByRestart: false
             );
         }
 
-        // 3. זיהוי רשת שעובדת אך איטית מהרצוי (30-100ms) - עדיין תפקודית,
-        // אך מתחת לרמה שהמערכת שלנו בנויה לעבוד בה בצורה חלקה
-        if (dto.LatencyMs >= 30)
+        // 3. רשת איטית שעדיין אפשר לעבוד איתה
+        if (dto.LatencyMs >= SlowLatencyMs)
         {
             return new TelemetryDiagnosticReport(
                 StatusColor: "Yellow",
-                SummaryTitle: "זמן התגובה בעמדה זו איטי מהרצוי",
-                ActionableRecommendation: "זמן התגובה לשרת (" + (int)dto.LatencyMs + "ms) גבוה מהרף המומלץ (30ms) לעבודה חלקה במערכת. זה עדיין פועל, אך עלול להרגיש איטי. מומלץ לבדוק את חוזק חיבור האינטרנט במשרד.",
+                SummaryTitle: "החיבור לאינטרנט איטי כרגע",
+                ActionableRecommendation: "אפשר להמשיך לעבוד כרגיל, אבל טעינה ושמירה עשויות לקחת כמה שניות (זמן תגובה: " + (int)dto.LatencyMs + "ms).",
                 IsIssueLocalToClient: true,
-                IsFixableByRestart: true
+                IsFixableByRestart: false
             );
         }
 

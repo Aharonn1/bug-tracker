@@ -79,6 +79,11 @@ public class BugService(AppDbContext context, ICurrentUserProvider currentUserPr
 
     public async Task<BugReportResponseDto> CreateBugAsync(CreateBugReportDto dto, CancellationToken cancellationToken = default)
     {
+        if (await FindByClientRequestIdAsync(dto.ClientRequestId, cancellationToken) is { } existing)
+        {
+            return await MapWithReporterAsync(existing, cancellationToken);
+        }
+
         var bug = new BugReport
         {
             // ה-TenantId נלקח מהמשתמש המזוהה בבקשה (Global Query Filter), לא מגוף
@@ -89,17 +94,40 @@ public class BugService(AppDbContext context, ICurrentUserProvider currentUserPr
             SystemModule = dto.SystemModule,
             Priority = dto.Priority,
             Status = IncidentStatus.New,
-            ReportedByUserId = currentUserProvider.UserId
+            ReportedByUserId = currentUserProvider.UserId,
+            ClientRequestId = dto.ClientRequestId
         };
 
         context.BugReports.Add(bug);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException) when (dto.ClientRequestId.HasValue)
+        {
+            // שתי שליחות של אותו דיווח רצו במקביל, והאינדקס הייחודי עצר את השנייה
+            context.Entry(bug).State = EntityState.Detached;
+            var saved = await FindByClientRequestIdAsync(dto.ClientRequestId, cancellationToken);
+            if (saved is null) throw;
+            bug = saved;
+        }
 
+        return await MapWithReporterAsync(bug, cancellationToken);
+    }
+
+    private async Task<BugReport?> FindByClientRequestIdAsync(Guid? clientRequestId, CancellationToken ct) =>
+        clientRequestId is null
+            ? null
+            : await context.BugReports.AsNoTracking().FirstOrDefaultAsync(
+                b => b.ReportedByUserId == currentUserProvider.UserId && b.ClientRequestId == clientRequestId, ct);
+
+    private async Task<BugReportResponseDto> MapWithReporterAsync(BugReport bug, CancellationToken ct)
+    {
         var reporterName = bug.ReportedByUserId.HasValue
             ? await context.Users.AsNoTracking()
                 .Where(u => u.Id == bug.ReportedByUserId.Value)
                 .Select(u => u.FullName)
-                .FirstOrDefaultAsync(cancellationToken)
+                .FirstOrDefaultAsync(ct)
             : null;
 
         return MapToResponseDto(bug, reporterName);

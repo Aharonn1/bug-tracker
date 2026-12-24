@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import type { DashboardView } from './components/Navbar';
 import { useIncidents } from './hooks/useIncidents';
@@ -20,27 +20,33 @@ import { AuthBrandPanel } from './components/AuthBrandPanel';
 // נטען מיידית (לא lazy) כי זה ה-view הראשון שכל משתמש רואה אחרי login -
 // טעינה עצלה הייתה רק מוסיפה פנייה רשתית מיותרת לפני הצגת המסך הראשי
 import { IncidentsPage } from './pages/IncidentsPage';
+import { PageLoadBoundary } from './components/PageLoadBoundary';
+import { useOnline } from './hooks/useOnline';
 import { colors } from './styles/theme';
+import { lazyPage } from './utils/lazyPage';
 
 // שאר העמודים נטענים רק כשבאמת נכנסים אליהם - כל אחד מהם מכיל קוד שרוב
 // המשתמשים (לא-Admin) לעולם לא פותחים (Azure health dashboards, load-test
 // tool, סוכן AI). בלי זה, כל משתמש היה מוריד ומפענח את כל הקוד הזה כבר
 // בטעינה הראשונה, גם אם הוא אף פעם לא מגיע לשם
-const AboutMonitoringPage = lazy(() => import('./pages/AboutMonitoringPage'));
-const AzureInfrastructureHealthPage = lazy(() => import('./pages/AzureInfrastructureHealthPage'));
-const BugsPage = lazy(() => import('./pages/BugsPage'));
-const NewBugPage = lazy(() => import('./pages/NewBugPage'));
-const NetworkDiagnosticsPage = lazy(() => import('./pages/NetworkDiagnosticsPage'));
-const SecurityTrustPage = lazy(() => import('./pages/SecurityTrustPage'));
-const OfficesOverviewPage = lazy(() => import('./pages/OfficesOverviewPage'));
-const LoginSecurityPage = lazy(() => import('./pages/LoginSecurityPage'));
-const AiEngineeringUpdatesPage = lazy(() => import('./pages/AiEngineeringUpdatesPage'));
+const AboutMonitoringPage = lazyPage(() => import('./pages/AboutMonitoringPage'));
+const AzureInfrastructureHealthPage = lazyPage(() => import('./pages/AzureInfrastructureHealthPage'));
+const BugsPage = lazyPage(() => import('./pages/BugsPage'));
+const NewBugPage = lazyPage(() => import('./pages/NewBugPage'));
+const NetworkDiagnosticsPage = lazyPage(() => import('./pages/NetworkDiagnosticsPage'));
+const SecurityTrustPage = lazyPage(() => import('./pages/SecurityTrustPage'));
+const OfficesOverviewPage = lazyPage(() => import('./pages/OfficesOverviewPage'));
+const LoginSecurityPage = lazyPage(() => import('./pages/LoginSecurityPage'));
+const AiEngineeringUpdatesPage = lazyPage(() => import('./pages/AiEngineeringUpdatesPage'));
 
-const PageLoadingFallback: React.FC = () => (
-  <div style={{ padding: '40px', textAlign: 'center', color: colors.textMuted }}>
-    טוען...
-  </div>
-);
+const PageLoadingFallback: React.FC = () => {
+  const online = useOnline();
+  return (
+    <div style={{ padding: '40px', textAlign: 'center', color: colors.textMuted }}>
+      {online ? 'טוען...' : 'אין חיבור לאינטרנט. העמוד ייטען כשהחיבור יחזור.'}
+    </div>
+  );
+};
 
 // טוקן איפוס סיסמה מגיע כפרמטר query על כתובת השורש (?resetToken=...) ולא
 // כנתיב ייעודי - אין בכלל router באפליקציה, אז זו הדרך הפשוטה ביותר לקשר
@@ -199,6 +205,7 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
           <IncidentsPage {...incidentsState} />
         )}
 
+        <PageLoadBoundary key={currentView}>
         <Suspense fallback={<PageLoadingFallback />}>
           {currentView === 'about' && <AboutMonitoringPage />}
 
@@ -220,6 +227,7 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
 
           {currentView === 'ai-updates' && <AiEngineeringUpdatesPage />}
         </Suspense>
+        </PageLoadBoundary>
       </main>
     </div>
   );

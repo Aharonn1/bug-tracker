@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type CreateBugDto, BugStatus } from '../types/bug.types';
 import { bugService } from '../api/bugService';
+import { ApiConnectivityError } from '../api/ApiConnectivityError';
 
 const PAGE_SIZE = 50;
 
@@ -23,6 +24,8 @@ export function useBugs() {
 
   const addMutation = useMutation({
     mutationFn: (dto: CreateBugDto) => bugService.create(dto),
+    // בטוח לנסות שוב: clientRequestId מונע רישום כפול כשרק התשובה אבדה בדרך
+    retry: (failureCount, err) => err instanceof ApiConnectivityError && failureCount < 1,
     onSuccess: invalidate,
   });
 
