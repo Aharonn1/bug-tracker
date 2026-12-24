@@ -153,6 +153,20 @@ public class IncidentsController(
         return Ok(incident);
     }
 
+    // אותה תקלה בכמה משרדים, כאירוע אחד. SiteAdmin בלבד: זה חוצה לקוחות
+    [HttpGet("cross-office")]
+    [ProducesResponseType(typeof(IEnumerable<CrossOfficeFaultDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetCrossOfficeFaults(CancellationToken ct)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול לגשת לנתון זה" });
+        }
+
+        return Ok(await incidentService.GetCrossOfficeFaultsAsync(ct));
+    }
+
     // מה קרה בשרת ובמסד בהופעה האחרונה של התקלה. SiteAdmin בלבד: אלה לוגים
     // פנימיים. 204 = אין מזהה מעקב, או שהגישה ל-Azure Monitor לא מוגדרת
     [HttpGet("{id:long}/trace")]

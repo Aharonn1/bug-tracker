@@ -92,6 +92,34 @@ public class IncidentStatsTests
         Assert.Equal(251, await _service.GetOfficesOpenIncidentsCountAsync());
     }
 
+    private async Task AddFault(string tenantId, string fingerprint, bool resolved = false, int hoursAgo = 0)
+    {
+        var incident = new SystemErrorIncident
+        {
+            TenantId = tenantId, ErrorCode = "BOOM", ErrorMessage = "m", ErrorFingerprintHash = fingerprint,
+            OccurrencesCount = 3, IsResolved = resolved, LastSeenAt = DateTime.UtcNow.AddHours(-hoursAgo),
+        };
+        _db.SystemErrorIncidents.Add(incident);
+        await _db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task CrossOfficeFaults_GroupOnlyWhatIsOpenAndActiveToday()
+    {
+        await AddFault("office-a", "shared");
+        await AddFault("office-b", "shared");
+        await AddFault("office-c", "shared", resolved: true);
+        await AddFault("office-d", "shared", hoursAgo: 30);
+        await AddFault("scale-test-tenant-1", "shared");
+        await AddFault("office-a", "alone");
+
+        var fault = Assert.Single(await _service.GetCrossOfficeFaultsAsync());
+
+        Assert.Equal(["office-a", "office-b"], fault.TenantIds.Order());
+        Assert.Equal(6, fault.OccurrencesCount);
+        Assert.Equal((int)IncidentSeverity.Critical, fault.Severity);
+    }
+
     [Fact]
     public async Task OfficeSummaries_LeaveOutTestActivityAndPlatformAlerts()
     {

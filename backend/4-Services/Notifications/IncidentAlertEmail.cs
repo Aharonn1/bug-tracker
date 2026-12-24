@@ -10,6 +10,7 @@ public record IncidentAlertEmail(string Subject, string Body)
     // המייל סופר את כל התקלות, ומפרט רק את החמורות והחדשות ביותר
     public const int MaxDetailedAlerts = 50;
     private const int MaxMessageLength = 200;
+    private const int MaxOfficeNames = 10;
 
     public static IncidentAlertEmail Compose(
         IReadOnlyList<IncidentAlert> alerts, IReadOnlyDictionary<string, ErrorCatalog> catalogs)
@@ -65,7 +66,13 @@ public record IncidentAlertEmail(string Subject, string Body)
         IReadOnlyList<IncidentAlert> alerts, Func<IncidentAlert, IncidentSeverity> severityOf)
     {
         var offices = alerts.GroupBy(a => a.TenantId).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
-        var detailed = alerts
+        // אותה תקלה בכמה משרדים היא אירוע אחד: שורה אחת, ולא שורה לכל משרד
+        var crossOffice = alerts.GroupBy(a => a.Fingerprint)
+            .Where(g => g.Select(a => a.TenantId).Distinct().Count() > 1)
+            .OrderByDescending(g => g.Count())
+            .ToList();
+        var single = alerts.Except(crossOffice.SelectMany(g => g)).ToList();
+        var detailed = single
             .OrderByDescending(severityOf)
             .ThenByDescending(a => a.Spike is not null)
             .ThenByDescending(a => a.OccurredAt)
@@ -90,16 +97,27 @@ public record IncidentAlertEmail(string Subject, string Body)
             body.AppendLine($"- {office.Key}: {office.Count()}");
         }
         body.AppendLine();
-        body.AppendLine("פירוט, מהחמורה לקלה:");
+        if (crossOffice.Count > 0)
+        {
+            body.AppendLine("אותה תקלה בכמה משרדים (כנראה הבעיה אצלנו):");
+            foreach (var fault in crossOffice)
+            {
+                var tenants = fault.Select(a => a.TenantId).Distinct().Order().ToList();
+                body.AppendLine($"- {tenants.Count} משרדים | {severityOf(fault.First())} | {fault.First().ErrorCode} | {string.Join(", ", tenants.Take(MaxOfficeNames))}{(tenants.Count > MaxOfficeNames ? $" ועוד {tenants.Count - MaxOfficeNames}" : "")}");
+                body.AppendLine($"  {Shorten(fault.First().ErrorMessage)}");
+            }
+            body.AppendLine();
+        }
+        if (detailed.Count > 0) body.AppendLine("פירוט, מהחמורה לקלה:");
         foreach (var alert in detailed)
         {
             body.AppendLine($"- #{alert.IncidentId} | {alert.TenantId} | {severityOf(alert)} | {alert.ErrorCode}{(alert.Kind == IncidentAlertKind.Reopened ? " | חזרה" : "")} | {alert.OccurredAt:yyyy-MM-dd HH:mm} UTC");
             body.AppendLine($"  {Shorten(alert.ErrorMessage)}");
             if (alert.Spike is not null) body.AppendLine($"  זינוק: {DescribeSpike(alert.Spike)}");
         }
-        if (alerts.Count > detailed.Count)
+        if (single.Count > detailed.Count)
         {
-            body.AppendLine($"ועוד {alerts.Count - detailed.Count} תקלות שמופיעות באתר.");
+            body.AppendLine($"ועוד {single.Count - detailed.Count} תקלות שמופיעות באתר.");
         }
         body.AppendLine();
         body.Append("הודעה אוטומטית ממערכת ניטור התקלות.");

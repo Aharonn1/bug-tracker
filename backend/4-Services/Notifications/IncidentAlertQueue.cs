@@ -13,13 +13,15 @@ public record IncidentAlert(
     string ErrorCode,
     string ErrorMessage,
     string? CaseNumber,
+    // זהה לאותה תקלה בכל המשרדים
+    string Fingerprint,
     DateTime OccurredAt,
     IncidentAlertKind Kind,
     IncidentSpike? Spike = null)
 {
     public static IncidentAlert From(SystemErrorIncident incident, IncidentAlertKind kind, IncidentSpike? spike = null) => new(
         incident.IncidentId, incident.TenantId, incident.ErrorCode, incident.ErrorMessage,
-        incident.CaseNumber, incident.LastSeenAt, kind, spike);
+        incident.CaseNumber, incident.ErrorFingerprintHash, incident.LastSeenAt, kind, spike);
 }
 
 // התראות שמחכות למייל המסכם הבא (ראו IncidentAlertWorker). בזיכרון בלבד:

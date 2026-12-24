@@ -74,7 +74,7 @@ public class IncidentAlertWorkerTests
         new() { Email = email, FullName = email, PasswordHash = "x", Role = role, TenantId = tenantId, IsActive = active };
 
     private static IncidentAlert MakeAlert(long id, string tenantId, string code = "MINOR", string? message = null) =>
-        new(id, tenantId, code, message ?? $"message-{id}", null, DateTime.UtcNow, IncidentAlertKind.New);
+        new(id, tenantId, code, message ?? $"message-{id}", null, $"fingerprint-{id}", DateTime.UtcNow, IncidentAlertKind.New);
 
     [Fact]
     public async Task HundredsOfFaults_BecomeOneEmailPerRecipient_AndManagersSeeOnlyTheirOffice()
@@ -131,6 +131,22 @@ public class IncidentAlertWorkerTests
         Assert.Contains("2 תקלות", summary.Subject);
         Assert.Contains("- חדשות: 1", summary.Body);
         Assert.Contains("זינקו בכמות הדיווחים: 2", summary.Body);
+    }
+
+    [Fact]
+    public async Task SameFaultInSeveralOffices_IsOneLineForTheSiteAdmin_AndOfficesDoNotSeeEachOther()
+    {
+        _queue.Add(MakeAlert(1, "office-a", message: "same") with { Fingerprint = "f" });
+        _queue.Add(MakeAlert(2, "office-b", message: "same") with { Fingerprint = "f" });
+        _queue.Add(MakeAlert(3, "office-b", message: "other"));
+
+        await _worker.FlushAsync(CancellationToken.None);
+
+        var siteAdmin = _sender.Sent.Single(s => s.To == "site@x").Email.Body;
+        Assert.Contains("- 2 משרדים | Medium | MINOR | office-a, office-b", siteAdmin);
+        Assert.Single(siteAdmin.Split('\n'), line => line.Trim() == "same");
+        Assert.Contains("- #3 |", siteAdmin);
+        Assert.DoesNotContain("office-a", _sender.Sent.Single(s => s.To == "b@x").Email.Body);
     }
 
     [Fact]
