@@ -42,6 +42,8 @@ public record IncidentResponseDto(
     // לשלם שוב ל-AI - ראו useAgentDiagnosis.ts בפרונט
     string? AutoRcaReport,
     DateTime? AutoRcaReportGeneratedAt,
+    DateTime? LastSpikeAt,
+    string? LastTraceId,
     IReadOnlyList<IncidentReporterDto> ReportedByUsers
 );
 

@@ -16,10 +16,10 @@ export const invitationService = {
 
   // לא request: מי שמקבל הזמנה עוד לא מחובר, אז 401 לא אומר שההתחברות פגה
   async accept(dto: AcceptInvitationRequest): Promise<void> {
-    const { ok, status, data } = await send('Invitations/accept', { method: 'POST', body: dto });
+    const { ok, status, data, traceId } = await send('Invitations/accept', { method: 'POST', body: dto });
     if (!ok) {
       throw new ApiResponseError(
-        data?.detail || data?.message || `ההצטרפות נכשלה (${status})`, status, 'POST /api/Invitations/accept');
+        data?.detail || data?.message || `ההצטרפות נכשלה (${status})`, status, 'POST /api/Invitations/accept', traceId);
     }
   },
 };

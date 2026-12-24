@@ -46,6 +46,10 @@ function wasReopened(i: SystemIncident): boolean {
   return new Date(i.lastOpenedAt).getTime() - new Date(i.createdAt).getTime() > 1000;
 }
 
+function isSpiking(i: SystemIncident): boolean {
+  return !!i.lastSpikeAt && Date.now() - new Date(i.lastSpikeAt).getTime() < 24 * 60 * 60 * 1000;
+}
+
 export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
   const [detailsIncident, setDetailsIncident] = useState<SystemIncident | null>(null);
   const { runAgent, modalProps } = useAgentDiagnosis();
@@ -212,6 +216,11 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
             <span style={{ color: '#4ade80', fontWeight: 'bold' }}>✓ נפתר</span>
           ) : (
             <span style={{ color: '#f87171', fontWeight: 'bold' }}>● פתוח</span>
+          )}
+          {!resolved && isSpiking(i) && (
+            <div title="התקלה דווחה הרבה יותר מהרגיל ב-24 השעות האחרונות" style={{ color: '#fca5a5', fontSize: '11px', marginTop: '4px', whiteSpace: 'nowrap' }}>
+              📈 זינוק
+            </div>
           )}
           {!resolved && wasReopened(i) && (
             <div style={{ color: '#fde047', fontSize: '11px', marginTop: '4px', whiteSpace: 'nowrap' }}>

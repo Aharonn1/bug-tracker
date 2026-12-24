@@ -1,7 +1,11 @@
 using System.Threading.Channels;
 using MyBackendApi.Models.Entities;
+using MyBackendApi.Services.Core;
 
 namespace MyBackendApi.Services.Notifications;
+
+// Known = תקלה מוכרת ופתוחה, שההתראה עליה היא רק על זינוק
+public enum IncidentAlertKind { New, Reopened, Known }
 
 public record IncidentAlert(
     long IncidentId,
@@ -10,11 +14,12 @@ public record IncidentAlert(
     string ErrorMessage,
     string? CaseNumber,
     DateTime OccurredAt,
-    bool Reopened)
+    IncidentAlertKind Kind,
+    IncidentSpike? Spike = null)
 {
-    public static IncidentAlert From(SystemErrorIncident incident, bool reopened) => new(
+    public static IncidentAlert From(SystemErrorIncident incident, IncidentAlertKind kind, IncidentSpike? spike = null) => new(
         incident.IncidentId, incident.TenantId, incident.ErrorCode, incident.ErrorMessage,
-        incident.CaseNumber, incident.LastSeenAt, reopened);
+        incident.CaseNumber, incident.LastSeenAt, kind, spike);
 }
 
 // התראות שמחכות למייל המסכם הבא (ראו IncidentAlertWorker). בזיכרון בלבד:

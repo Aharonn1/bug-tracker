@@ -12,7 +12,7 @@ using MyBackendApi.Data;
 namespace MyBackendApi.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261224150232_AddInvitations")]
+    [Migration("20261224160028_AddInvitations")]
     partial class AddInvitations
     {
         /// <inheritdoc />
@@ -423,6 +423,22 @@ namespace MyBackendApi.Migrations
                     b.ToTable("IncidentDetailPayloads", (string)null);
                 });
 
+            modelBuilder.Entity("MyBackendApi.Models.Entities.IncidentHourlyCount", b =>
+                {
+                    b.Property<long>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("HourStart")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.HasKey("IncidentId", "HourStart");
+
+                    b.ToTable("IncidentHourlyCounts", (string)null);
+                });
+
             modelBuilder.Entity("MyBackendApi.Models.Entities.IncidentReporter", b =>
                 {
                     b.Property<long>("IncidentId")
@@ -668,6 +684,13 @@ namespace MyBackendApi.Migrations
 
                     b.Property<DateTime>("LastSeenAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastSpikeAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastTraceId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<int>("OccurrencesCount")
                         .HasColumnType("int");
@@ -1047,6 +1070,17 @@ namespace MyBackendApi.Migrations
                     b.HasOne("MyBackendApi.Models.Entities.SystemErrorIncident", "Incident")
                         .WithOne("Details")
                         .HasForeignKey("MyBackendApi.Models.Entities.IncidentDetailPayload", "IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Incident");
+                });
+
+            modelBuilder.Entity("MyBackendApi.Models.Entities.IncidentHourlyCount", b =>
+                {
+                    b.HasOne("MyBackendApi.Models.Entities.SystemErrorIncident", "Incident")
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

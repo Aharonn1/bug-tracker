@@ -1,6 +1,7 @@
 using System.Text;
 using MyBackendApi.Models.Common;
 using MyBackendApi.Models.Entities;
+using MyBackendApi.Services.Core;
 
 namespace MyBackendApi.Services.Notifications;
 
@@ -16,15 +17,38 @@ public record IncidentAlertEmail(string Subject, string Body)
         IncidentSeverity SeverityOf(IncidentAlert a) =>
             catalogs.GetValueOrDefault(a.ErrorCode)?.SeverityLevel ?? IncidentSeverity.Medium;
 
+        // תקלה חדשה שזינקה עוד לפני שהמייל יצא היא תקלה אחת במייל, לא שתיים
+        alerts = alerts.GroupBy(a => a.IncidentId).Select(MergeSameIncident).ToList();
+
         return alerts.Count == 1
             ? ComposeSingle(alerts[0], SeverityOf(alerts[0]))
             : ComposeSummary(alerts, SeverityOf);
     }
 
+    private static IncidentAlert MergeSameIncident(IEnumerable<IncidentAlert> alerts)
+    {
+        var all = alerts.OrderBy(a => a.OccurredAt).ToList();
+        return all[^1] with
+        {
+            Kind = all.Min(a => a.Kind),
+            Spike = all.LastOrDefault(a => a.Spike is not null)?.Spike,
+        };
+    }
+
+    private static string DescribeSpike(IncidentSpike spike) =>
+        $"{spike.CountThisHour} דיווחים או יותר בשעה אחת, לעומת ממוצע של {spike.UsualPerHour:0.#} לשעה ביממה שלפני";
+
+    private static (string Subject, string Intro) DescribeKind(IncidentAlert alert) => alert.Kind switch
+    {
+        IncidentAlertKind.Reopened => ("תקלה שנפתרה חזרה", "תקלה שסומנה כפתורה חזרה ונפתחה מחדש:"),
+        IncidentAlertKind.Known => ("זינוק בתקלה", "תקלה מוכרת מדווחת הרבה יותר מהרגיל:"),
+        _ => ("תקרית חדשה", "תקרית חדשה התגלתה במערכת (לא הישנות של תקרית קיימת):"),
+    };
+
     private static IncidentAlertEmail ComposeSingle(IncidentAlert alert, IncidentSeverity severity) => new(
-        $"[{(alert.Reopened ? "תקלה שנפתרה חזרה" : "תקרית חדשה")}] {alert.ErrorCode} - {alert.TenantId}",
+        $"[{DescribeKind(alert).Subject}] {alert.ErrorCode} - {alert.TenantId}",
         $"""
-        {(alert.Reopened ? "תקלה שסומנה כפתורה חזרה ונפתחה מחדש:" : "תקרית חדשה התגלתה במערכת (לא הישנות של תקרית קיימת):")}
+        {DescribeKind(alert).Intro}{(alert.Spike is null ? "" : $"\n{DescribeSpike(alert.Spike)}")}
 
         לקוח/משרד: {alert.TenantId}
         קוד שגיאה: {alert.ErrorCode}
@@ -43,12 +67,16 @@ public record IncidentAlertEmail(string Subject, string Body)
         var offices = alerts.GroupBy(a => a.TenantId).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
         var detailed = alerts
             .OrderByDescending(severityOf)
+            .ThenByDescending(a => a.Spike is not null)
             .ThenByDescending(a => a.OccurredAt)
             .Take(MaxDetailedAlerts)
             .ToList();
 
         var body = new StringBuilder();
-        body.AppendLine($"{alerts.Count} תקלות נפתחו מאז המייל הקודם, מתוכן {alerts.Count(a => a.Reopened)} שסומנו כפתורות וחזרו.");
+        body.AppendLine($"{alerts.Count} תקלות מאז המייל הקודם:");
+        body.AppendLine($"- חדשות: {alerts.Count(a => a.Kind == IncidentAlertKind.New)}");
+        body.AppendLine($"- סומנו כפתורות וחזרו: {alerts.Count(a => a.Kind == IncidentAlertKind.Reopened)}");
+        body.AppendLine($"- זינקו בכמות הדיווחים: {alerts.Count(a => a.Spike is not null)}");
         body.AppendLine();
         body.AppendLine("לפי חומרה:");
         foreach (var group in alerts.GroupBy(severityOf).OrderByDescending(g => g.Key))
@@ -65,8 +93,9 @@ public record IncidentAlertEmail(string Subject, string Body)
         body.AppendLine("פירוט, מהחמורה לקלה:");
         foreach (var alert in detailed)
         {
-            body.AppendLine($"- #{alert.IncidentId} | {alert.TenantId} | {severityOf(alert)} | {alert.ErrorCode}{(alert.Reopened ? " | חזרה" : "")} | {alert.OccurredAt:yyyy-MM-dd HH:mm} UTC");
+            body.AppendLine($"- #{alert.IncidentId} | {alert.TenantId} | {severityOf(alert)} | {alert.ErrorCode}{(alert.Kind == IncidentAlertKind.Reopened ? " | חזרה" : "")} | {alert.OccurredAt:yyyy-MM-dd HH:mm} UTC");
             body.AppendLine($"  {Shorten(alert.ErrorMessage)}");
+            if (alert.Spike is not null) body.AppendLine($"  זינוק: {DescribeSpike(alert.Spike)}");
         }
         if (alerts.Count > detailed.Count)
         {

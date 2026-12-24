@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Azure.Identity;
 using Azure.Monitor.Query;
 using MyBackendApi.Models.DTOs.Telemetry;
@@ -24,6 +25,38 @@ public class OpsInsightsService
             var credential = new ClientSecretCredential(tenantId, clientId, clientSecret);
             _client = new LogsQueryClient(credential);
         }
+    }
+
+    public static bool IsTraceId(string? value) => value is not null && Regex.IsMatch(value, @"^[0-9a-f]{32}\z");
+
+    // כל מה ש-Application Insights שמר על פעולה אחת, לפי סדר הזמן: הבקשה, הקריאות
+    // למסד ולשירותים אחרים, חריגות ואזהרות. null = Azure Monitor לא מוגדר.
+    // שאילתות על הלוגים לא עולות כסף, רק שמירתם
+    public async Task<IReadOnlyList<TraceEventDto>?> GetTraceAsync(string traceId, CancellationToken ct = default)
+    {
+        // המזהה נכנס לטקסט השאילתה, אז רק הקסדצימלי
+        if (!IsTraceId(traceId)) throw new ArgumentException("מזהה מעקב לא תקין", nameof(traceId));
+        if (_client is null || string.IsNullOrEmpty(_workspaceId)) return null;
+
+        var query = $@"
+            union
+              (AppRequests | where OperationId == '{traceId}' | project TimeGenerated, StepKind='request', Title=Name, Detail=strcat('HTTP ', ResultCode), Success, DurationMs),
+              (AppDependencies | where OperationId == '{traceId}' | project TimeGenerated, StepKind=iff(DependencyType has 'SQL', 'database', 'dependency'), Title=iff(isempty(Target), Name, Target), Detail=Data, Success, DurationMs),
+              (AppExceptions | where OperationId == '{traceId}' | project TimeGenerated, StepKind='exception', Title=ExceptionType, Detail=OuterMessage, Success=false, DurationMs=real(null)),
+              (AppTraces | where OperationId == '{traceId}' and SeverityLevel >= 2 | project TimeGenerated, StepKind='log', Title=Message, Detail='', Success=SeverityLevel < 3, DurationMs=real(null))
+            | order by TimeGenerated asc
+            | take 200";
+
+        // 30 יום = כל תקופת השמירה של הלוגים
+        var response = await _client.QueryWorkspaceAsync(_workspaceId, query, new QueryTimeRange(TimeSpan.FromDays(30)), cancellationToken: ct);
+
+        return response.Value.Table.Rows.Select(row => new TraceEventDto(
+            row.GetDateTimeOffset("TimeGenerated") ?? default,
+            row.GetString("StepKind"),
+            row.GetString("Title"),
+            row.GetString("Detail"),
+            row.GetBoolean("Success") ?? true,
+            row.GetDouble("DurationMs"))).ToList();
     }
 
     public async Task<OpsSummaryDto?> GetSummaryAsync(TimeSpan window, CancellationToken ct = default)

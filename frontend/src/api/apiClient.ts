@@ -14,12 +14,14 @@ export const TIMEOUT_ERROR_MESSAGE = 'השרת לא הגיב בזמן - ייתכ
 export class ApiResponseError extends Error {
   readonly status: number;
   readonly request: string;
+  readonly traceId: string;
 
-  constructor(message: string, status: number, request: string) {
+  constructor(message: string, status: number, request: string, traceId: string) {
     super(message);
     this.name = 'ApiResponseError';
     this.status = status;
     this.request = request;
+    this.traceId = traceId;
   }
 }
 
@@ -35,6 +37,11 @@ export interface RawResponse {
   ok: boolean;
   // null כשהתשובה ריקה או לא JSON
   data: any;
+  traceId: string;
+}
+
+function randomHex(bytes: number): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 // הפנייה היחידה לשרת בכל האפליקציה. גוף התשובה נקרא בתוך מגבלת הזמן, כי
@@ -42,6 +49,8 @@ export interface RawResponse {
 export async function send(path: string, options: SendOptions = {}): Promise<RawResponse> {
   const { method = 'GET', body, tenantId, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const controller = new AbortController();
+  // הדפדפן קובע את המזהה ולא השרת, כדי שיהיה ידוע גם כשלא חזרה תשובה
+  const traceId = randomHex(16);
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
@@ -49,15 +58,17 @@ export async function send(path: string, options: SendOptions = {}): Promise<Raw
       method,
       headers: tenantHeaders({
         Accept: 'application/json',
+        // תקן W3C - השרת ו-Application Insights ממשיכים את המזהה הזה לבד
+        traceparent: `00-${traceId}-${randomHex(8)}-01`,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       }, tenantId),
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
     const text = res.status === 204 ? '' : await res.text();
-    return { status: res.status, ok: res.ok, data: parseJson(text) };
+    return { status: res.status, ok: res.ok, data: parseJson(text), traceId };
   } catch {
-    throw new ApiConnectivityError(controller.signal.aborted ? TIMEOUT_ERROR_MESSAGE : NETWORK_ERROR_MESSAGE);
+    throw new ApiConnectivityError(controller.signal.aborted ? TIMEOUT_ERROR_MESSAGE : NETWORK_ERROR_MESSAGE, traceId);
   } finally {
     clearTimeout(timeoutId);
   }
@@ -81,7 +92,7 @@ interface RequestOptions extends SendOptions {
 // ההסבר מהשרת, או עם failureMessage כשאין הסבר
 export async function request<T>(path: string, failureMessage: string, options: RequestOptions = {}): Promise<T> {
   const { emptyOn, ...sendOptions } = options;
-  const { status, ok, data } = await send(path, sendOptions);
+  const { status, ok, data, traceId } = await send(path, sendOptions);
 
   if (emptyOn?.includes(status)) return null as T;
   if (!ok) {
@@ -92,6 +103,7 @@ export async function request<T>(path: string, failureMessage: string, options: 
       explanation || `${failureMessage} (${status})`,
       status,
       `${sendOptions.method ?? 'GET'} /api/${path.split('?')[0]}`,
+      traceId,
     );
   }
   return data as T;
