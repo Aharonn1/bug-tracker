@@ -67,6 +67,7 @@ export const useIncidents = () => {
           : old
       );
       queryClient.invalidateQueries({ queryKey: statsKey });
+      queryClient.invalidateQueries({ queryKey: ['incidents', 'crossOffice'] });
     },
     onError: (err: Error) => {
       alert(`שגיאה: ${err.message}`);

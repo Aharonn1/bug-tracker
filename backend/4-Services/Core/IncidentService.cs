@@ -247,6 +247,56 @@ public class IncidentService(
         return await BuildOfficeIncidentsQuery().CountAsync(i => !i.IsResolved, ct);
     }
 
+    // תקלה שפעילה בכמה משרדים באותה יממה. בלי חלון הזמן, שני ניתוקי אינטרנט
+    // מחודשים שונים היו נראים כמו אירוע אחד
+    private static readonly TimeSpan CrossOfficeWindow = TimeSpan.FromHours(24);
+    private const int MaxCrossOfficeFaults = 20;
+
+    private IQueryable<SystemErrorIncident> BuildActiveOfficeIncidentsQuery()
+    {
+        var since = DateTime.UtcNow - CrossOfficeWindow;
+        return BuildOfficeIncidentsQuery().Where(i => !i.IsResolved && i.LastSeenAt >= since);
+    }
+
+    public async Task<IReadOnlyList<CrossOfficeFaultDto>> GetCrossOfficeFaultsAsync(CancellationToken ct = default)
+    {
+        // החתימה זהה בכל המשרדים, ובכל משרד יש לה שורה אחת לכל היותר
+        var fingerprints = await BuildActiveOfficeIncidentsQuery()
+            .GroupBy(i => i.ErrorFingerprintHash)
+            .Where(g => g.Count() > 1)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .Take(MaxCrossOfficeFaults)
+            .ToListAsync(ct);
+        if (fingerprints.Count == 0) return [];
+
+        var rows = await BuildActiveOfficeIncidentsQuery()
+            .Where(i => fingerprints.Contains(i.ErrorFingerprintHash))
+            .Select(i => new { i.ErrorFingerprintHash, i.IncidentId, i.TenantId, i.ErrorCode, i.ErrorMessage, i.OccurrencesCount, i.CreatedAt, i.LastSeenAt })
+            .ToListAsync(ct);
+        var catalogs = await catalogCache.GetAllAsync(ct);
+
+        return rows
+            .GroupBy(r => r.ErrorFingerprintHash)
+            .Select(g =>
+            {
+                var latest = g.MaxBy(r => r.LastSeenAt)!;
+                return new CrossOfficeFaultDto(
+                    latest.ErrorCode,
+                    catalogs.GetValueOrDefault(latest.ErrorCode)?.HebrewDescription ?? latest.ErrorMessage,
+                    latest.ErrorMessage,
+                    (int)SeverityOf(latest.ErrorCode, catalogs),
+                    latest.IncidentId,
+                    g.Sum(r => r.OccurrencesCount),
+                    g.Min(r => r.CreatedAt),
+                    latest.LastSeenAt,
+                    g.OrderByDescending(r => r.OccurrencesCount).Select(r => r.TenantId).ToList());
+            })
+            .OrderByDescending(f => f.TenantIds.Count)
+            .ThenByDescending(f => f.LastSeenAt)
+            .ToList();
+    }
+
     public async Task<IncidentResponseDto?> GetIncidentByIdAsync(long id, int? restrictToUserId = null, CancellationToken ct = default)
     {
         var incident = await context.SystemErrorIncidents
