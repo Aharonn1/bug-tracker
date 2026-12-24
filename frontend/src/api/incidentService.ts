@@ -1,4 +1,4 @@
-import type { CreateIncidentDto, DbOutageEntry, PagedResult, SystemIncident } from "../types/bug.types";
+import type { CreateIncidentDto, DbOutageEntry, IncidentFilters, IncidentStats, OfficeIncidentSummary, PagedResult, SystemIncident } from "../types/bug.types";
 import { API_BASE_URL, tenantHeaders } from '../config';
 import { throwIfSessionExpired } from './sessionGuard';
 import { getReportingTenantId } from '../utils/tenant';
@@ -6,10 +6,11 @@ import { getReportingTenantId } from '../utils/tenant';
 const BASE_URL = `${API_BASE_URL}/api/Incidents`;
 
 export const incidentService = {
-  async getAll(unresolvedOnly?: boolean, subsystem?: string, page = 1, pageSize = 50): Promise<PagedResult<SystemIncident>> {
+  async getAll({ unresolvedOnly, severity, createdOn }: Partial<IncidentFilters>, page = 1, pageSize = 50): Promise<PagedResult<SystemIncident>> {
     const params = new URLSearchParams();
     if (unresolvedOnly) params.append('unresolvedOnly', 'true');
-    if (subsystem) params.append('subsystem', subsystem);
+    if (severity) params.append('severity', String(severity));
+    if (createdOn) params.append('createdOn', createdOn);
     params.append('page', String(page));
     params.append('pageSize', String(pageSize));
 
@@ -18,6 +19,33 @@ export const incidentService = {
     });
 
     if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת אירועי מערכת (${res.status})`); }
+    return res.json();
+  },
+
+  async getStats(unresolvedOnly: boolean): Promise<IncidentStats> {
+    const res = await fetch(`${BASE_URL}/stats?unresolvedOnly=${unresolvedOnly}`, {
+      headers: tenantHeaders({ 'Accept': 'application/json' })
+    });
+
+    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת ספירת התקלות (${res.status})`); }
+    return res.json();
+  },
+
+  async getOfficeSummaries(): Promise<OfficeIncidentSummary[]> {
+    const res = await fetch(`${BASE_URL}/offices`, {
+      headers: tenantHeaders({ 'Accept': 'application/json' })
+    });
+
+    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת תקלות המשרדים (${res.status})`); }
+    return res.json();
+  },
+
+  async getByOffice(tenantId: string, page: number, pageSize: number): Promise<PagedResult<SystemIncident>> {
+    const res = await fetch(`${BASE_URL}/offices/${encodeURIComponent(tenantId)}?page=${page}&pageSize=${pageSize}`, {
+      headers: tenantHeaders({ 'Accept': 'application/json' })
+    });
+
+    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`שגיאה בטעינת תקלות המשרד (${res.status})`); }
     return res.json();
   },
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using MyBackendApi.Models.Common;
 using MyBackendApi.Models.DTOs.Common;
 using MyBackendApi.Models.DTOs.Ingestion;
 using MyBackendApi.Models.DTOs.Responses;
@@ -48,6 +49,8 @@ public class IncidentsController(
         [FromQuery] string? subsystem,
         [FromQuery] int page,
         [FromQuery] int pageSize,
+        [FromQuery] IncidentSeverity? severity,
+        [FromQuery] DateTime? createdOn,
         CancellationToken ct)
     {
         // Admin רואה את כל התקריות; משתמש רגיל רואה רק את אלו שקשורות לפעילות שלו
@@ -57,8 +60,49 @@ public class IncidentsController(
         var excludeSiteAdminOnlyIncidents = currentUserProvider.IsAdmin && !currentUserProvider.IsSiteAdmin;
         var incidents = await incidentService.GetAllIncidentsAsync(
             unresolvedOnly, subsystem, restrictToUserId, excludeSiteAdminOnlyIncidents,
-            page <= 0 ? 1 : page, pageSize <= 0 ? 50 : pageSize, ct);
+            page <= 0 ? 1 : page, pageSize <= 0 ? 50 : pageSize, severity, createdOn, ct);
         return Ok(incidents);
+    }
+
+    // המספרים והגרפים במסך התקלות - אותם כללי ראות בדיוק כמו הרשימה למעלה
+    [HttpGet("stats")]
+    [ProducesResponseType(typeof(IncidentStatsDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetIncidentStats([FromQuery] bool unresolvedOnly, CancellationToken ct)
+    {
+        var restrictToUserId = currentUserProvider.IsAdminOrAbove ? null : currentUserProvider.UserId;
+        var excludeSiteAdminOnlyIncidents = currentUserProvider.IsAdmin && !currentUserProvider.IsSiteAdmin;
+        return Ok(await incidentService.GetIncidentStatsAsync(unresolvedOnly, restrictToUserId, excludeSiteAdminOnlyIncidents, ct));
+    }
+
+    // "סקירת משרדים" - SiteAdmin בלבד
+    [HttpGet("offices")]
+    [ProducesResponseType(typeof(IEnumerable<OfficeIncidentSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetOfficeSummaries(CancellationToken ct)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול לגשת לנתון זה" });
+        }
+
+        return Ok(await incidentService.GetOfficeSummariesAsync(ct));
+    }
+
+    [HttpGet("offices/{tenantId}")]
+    [ProducesResponseType(typeof(PagedResultDto<IncidentResponseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetOfficeIncidents(
+        [FromRoute] string tenantId,
+        CancellationToken ct,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול לגשת לנתון זה" });
+        }
+
+        return Ok(await incidentService.GetOfficeIncidentsAsync(tenantId, page, pageSize, ct));
     }
 
     // תג "חדשות מאז הביקור האחרון" בניווט - אותם כללי ראות בדיוק כמו הרשימה

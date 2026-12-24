@@ -147,25 +147,9 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
     user.restrictedToAiBooklet ? 'ai-updates' : 'incidents'
   );
 
-  const {
-    incidents,
-    totalCount,
-    page,
-    setPage,
-    pageSize,
-    loading,
-    fetching,
-    error,
-    unresolvedOnly,
-    setUnresolvedOnly,
-    resolveIncident,
-    reload
-  } = useIncidents();
-
-  // מבוסס על העמוד הנוכחי בלבד (לא כל התקריות הפתוחות בכל הטננט) - נכון
-  // כל עוד יש פחות תקריות מגודל העמוד. ספירה מדויקת לגמרי דורשת endpoint
-  // ייעודי לספירה בצד השרת, לא תלוי בעמוד שנטען כרגע
-  const openIncidentsCount = incidents.filter(i => !i.isResolved).length;
+  const incidentsState = useIncidents();
+  const { loading } = incidentsState;
+  const openIncidentsCount = incidentsState.stats?.openCount ?? 0;
 
   // תוספת לצד הפולינג הקיים (לא תחליף) - ראו הערה בתוך ה-hook עצמו
   const pushConnected = useIncidentPushUpdates();
@@ -212,20 +196,7 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
         <ConnectionDiagnosticBanner />
 
         {currentView === 'incidents' && (
-          <IncidentsPage
-            incidents={incidents}
-            totalCount={totalCount}
-            page={page}
-            setPage={setPage}
-            pageSize={pageSize}
-            loading={loading}
-            fetching={fetching}
-            error={error}
-            unresolvedOnly={unresolvedOnly}
-            setUnresolvedOnly={setUnresolvedOnly}
-            resolveIncident={resolveIncident}
-            reload={reload}
-          />
+          <IncidentsPage {...incidentsState} />
         )}
 
         <Suspense fallback={<PageLoadingFallback />}>
