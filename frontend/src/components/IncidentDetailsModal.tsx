@@ -3,6 +3,7 @@ import type { SystemIncident } from '../types/bug.types';
 import { isSiteAdminEmail } from '../constants/siteAdmin';
 import { getEmployeeReporters } from '../constants/tenantDisplayNames';
 import { GITHUB_REPO_URL } from '../config';
+import { IncidentTraceSection } from './IncidentTraceSection';
 
 interface Props {
   incident: SystemIncident | null;
@@ -159,6 +160,8 @@ export const IncidentDetailsModal: React.FC<Props> = ({ incident, onClose }) => 
               </details>
             </section>
           )}
+
+          <IncidentTraceSection key={incident.incidentId} incident={incident} />
 
           {incident.resolutionNotes && (
             <section>

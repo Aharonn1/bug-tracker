@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Diagnostics;
@@ -159,7 +160,10 @@ public class GlobalExceptionHandler(
                 ErrorMessage: $"{exception.GetType().Name}: {exception.Message}",
                 StackTrace: exception.StackTrace,
                 RawPayload: $"{httpContext.Request.Method} {httpContext.Request.Path}{httpContext.Request.QueryString}",
-                ReportedByUserId: reportedByUserId
+                ReportedByUserId: reportedByUserId,
+                // בעומס Application Insights שומר רק חלק מהבקשות, ומזהה של בקשה
+                // שלא נשמרה לא מוביל לשום לוג
+                TraceId: Activity.Current is { Recorded: true } activity ? activity.TraceId.ToHexString() : null
             ), ct);
         }
         catch (Exception queueEx)

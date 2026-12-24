@@ -20,5 +20,8 @@ public record CreateIncidentDto(
     string? CodeLocationFilePath = null,
     int? CodeLocationLine = null,
     // נקבע תמיד בשרת, ב-IncidentQueue - ערך שהלקוח שולח נדרס
-    DateTime? ReceivedAt = null
+    DateTime? ReceivedAt = null,
+    // מזהה המעקב (W3C trace id) של הבקשה שנכשלה - אותו מזהה שלפיו Application
+    // Insights מקשר את הבקשה, השאילתות והחריגות שלה בשרת
+    string? TraceId = null
 );

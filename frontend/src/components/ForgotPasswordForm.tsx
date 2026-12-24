@@ -23,7 +23,7 @@ export const ForgotPasswordForm: React.FC<ForgotPasswordFormProps> = ({ onBackTo
     } catch (err: any) {
       setLocalError(err.message || 'הבקשה נכשלה - נסה שוב');
       if (err instanceof ApiConnectivityError) {
-        reportSilentError('CLIENT_HANDLED_API_FAILURE', err.message, null, { attemptedEmail: email });
+        reportSilentError('CLIENT_HANDLED_API_FAILURE', err.message, null, { attemptedEmail: email }, err.traceId);
       }
     } finally {
       setLoading(false);

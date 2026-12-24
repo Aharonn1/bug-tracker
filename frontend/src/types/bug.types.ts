@@ -116,6 +116,10 @@ export interface SystemIncident {
   // מעולם לא נחקרה - כשהוא קיים, "חקור" מציג אותו מיד בלי לשלם שוב ל-AI
   autoRcaReport: string | null;
   autoRcaReportGeneratedAt: string | null;
+  // הזינוק האחרון בכמות הדיווחים שעליו נשלחה התראה
+  lastSpikeAt: string | null;
+  // מזהה המעקב של ההופעה האחרונה שהגיעה עם מזהה
+  lastTraceId: string | null;
   reportedByUsers: IncidentReporter[];
 }
 
@@ -161,4 +165,15 @@ export interface CreateIncidentDto {
   codeLocationFilePath?: string | null;
   codeLocationLine?: number | null;
   rawPayload?: string | null;
+  traceId?: string | null;
+}
+
+// שלב אחד במעקב אחרי פעולה בשרת
+export interface TraceEvent {
+  at: string;
+  kind: 'request' | 'database' | 'dependency' | 'exception' | 'log';
+  title: string;
+  detail: string | null;
+  success: boolean;
+  durationMs: number | null;
 }

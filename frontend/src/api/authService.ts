@@ -5,10 +5,10 @@ import { send } from './apiClient';
 
 // לא request: לפני התחברות 401 פירושו "סיסמה שגויה", לא "ההתחברות פגה"
 async function postAuth<T>(path: string, body: unknown, failureMessage: string, tenantId?: string): Promise<T> {
-  const { status, ok, data } = await send(`Auth/${path}`, { method: 'POST', body, tenantId });
+  const { status, ok, data, traceId } = await send(`Auth/${path}`, { method: 'POST', body, tenantId });
 
   if (status >= 500) {
-    throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות');
+    throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות', traceId);
   }
   // השרת מחזיר ProblemDetails, וההסבר למשתמש (חשבון נעול, אימייל בכמה
   // משרדים) נמצא ב-detail

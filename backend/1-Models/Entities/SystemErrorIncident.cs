@@ -47,6 +47,13 @@ public class SystemErrorIncident : AuditableEntity
     // לפיו ממוינת הרשימה ונספר תג ה"חדשות", כדי שתקלה ישנה שחזרה תיראה
     public DateTime LastOpenedAt { get; set; } = DateTime.UtcNow;
 
+    // הזינוק האחרון שעליו נשלחה התראה (ראו IncidentSpike)
+    public DateTime? LastSpikeAt { get; set; }
+
+    // מזהה המעקב של ההופעה האחרונה שהגיעה עם מזהה
+    [MaxLength(32)]
+    public string? LastTraceId { get; set; }
+
     // מה בפועל פתר את זה - לא נאכף כחובה (סגירה מהירה בלי הסבר עדיין אפשרית),
     // אבל בלי זה כל "איך תוקן בפעם הקודמת" הולך לאיבוד ברגע שתקרית נסגרת.
     // תקרית עתידית עם אותו Fingerprint לא קיימת (ממילא הייתה מתמזגת לשורה

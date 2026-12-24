@@ -30,6 +30,7 @@ public class IncidentStatsTests
     private sealed class NoNotifications : IIncidentNotificationService
     {
         public Task NotifyIncidentOpenedAsync(SystemErrorIncident incident, bool reopened, CancellationToken ct = default) => Task.CompletedTask;
+        public Task NotifyIncidentSpikeAsync(SystemErrorIncident incident, IncidentSpike spike, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private readonly AppDbContext _db;
