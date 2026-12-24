@@ -51,60 +51,58 @@ public class TelemetryAnalysisServiceTests
     public void PacketLoss_TakesPriorityOver_HighLatency()
     {
         // גם אם גם ה-latency גבוה, הודעת הניתוקים היא שאמורה לנצח (עדיפות #1 בקוד)
-        var dto = HealthyBaseline with { PingFailures = 5, LatencyMs = 500 };
+        var dto = HealthyBaseline with { PingFailures = 5, LatencyMs = 1500 };
 
         var result = _service.AnalyzeClientMetrics(dto);
 
         Assert.Contains("ניתוקים", result.SummaryTitle);
     }
 
+    [Fact]
+    public void SinglePingFailure_IsNotTreatedAsDisconnection()
+    {
+        var result = _service.AnalyzeClientMetrics(HealthyBaseline with { PingFailures = 1 });
+
+        Assert.Equal("Green", result.StatusColor);
+    }
+
     [Theory]
-    [InlineData(101)]
-    [InlineData(500)]
-    public void LatencyAbove100ms_ReturnsRed(double latencyMs)
+    [InlineData(1001)]
+    [InlineData(4000)]
+    public void UnusableLatency_ReturnsRed(double latencyMs)
     {
         var dto = HealthyBaseline with { LatencyMs = latencyMs };
 
         var result = _service.AnalyzeClientMetrics(dto);
 
         Assert.Equal("Red", result.StatusColor);
-        Assert.True(result.IsFixableByRestart);
+        Assert.False(result.IsFixableByRestart);
     }
 
     [Theory]
-    [InlineData("2g")]
-    [InlineData("3g")]
-    public void SlowConnectionType_ReturnsRed_RegardlessOfLatency(string connectionType)
+    [InlineData("4g", 60)]
+    [InlineData("4g", 180)]
+    [InlineData("3g", 300)]
+    public void OrdinaryMobileConnection_ReturnsGreen(string connectionType, double latencyMs)
     {
-        var dto = HealthyBaseline with { EffectiveConnectionType = connectionType, LatencyMs = 5 };
+        var dto = HealthyBaseline with { EffectiveConnectionType = connectionType, LatencyMs = latencyMs };
 
         var result = _service.AnalyzeClientMetrics(dto);
 
-        Assert.Equal("Red", result.StatusColor);
+        Assert.Equal("Green", result.StatusColor);
     }
 
     [Theory]
-    [InlineData(30)]
-    [InlineData(50)]
-    [InlineData(99)]
-    public void LatencyBetween30And100ms_ReturnsYellow(double latencyMs)
+    [InlineData(400)]
+    [InlineData(1000)]
+    public void SlowLatency_ReturnsYellow(double latencyMs)
     {
         var dto = HealthyBaseline with { LatencyMs = latencyMs };
 
         var result = _service.AnalyzeClientMetrics(dto);
 
         Assert.Equal("Yellow", result.StatusColor);
-        Assert.Contains("איטי מהרצוי", result.SummaryTitle);
-    }
-
-    [Fact]
-    public void LatencyJustUnder30ms_ReturnsGreen()
-    {
-        var dto = HealthyBaseline with { LatencyMs = 29.9 };
-
-        var result = _service.AnalyzeClientMetrics(dto);
-
-        Assert.Equal("Green", result.StatusColor);
+        Assert.Contains("איטי כרגע", result.SummaryTitle);
     }
 
     [Fact]

@@ -7,7 +7,9 @@ public record CreateBugReportDto(
     [Required] string Title,
     [Required] string Description,
     string SystemModule,
-    IncidentSeverity Priority
+    IncidentSeverity Priority,
+    // מזהה שהדפדפן נותן לדיווח ושולח שוב בניסיון חוזר. null מלקוח ישן
+    Guid? ClientRequestId = null
 );
 
 public record UpdateBugStatusDto(

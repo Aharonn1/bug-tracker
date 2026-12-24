@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { IncidentSeverity, type SystemIncident } from '../../types/bug.types';
+import { IncidentSeverity, type IncidentStats } from '../../types/bug.types';
 import { colors } from '../../styles/theme';
 import { Card } from '../ui/Card';
 import { DonutChart } from '../charts/DonutChart';
@@ -8,7 +8,7 @@ import { MetricInfoModal } from '../ui/MetricInfoModal';
 import { METRIC_EXPLANATIONS } from '../../content/metricExplanations';
 
 interface Props {
-  incidents: SystemIncident[];
+  severityCounts: IncidentStats['severityCounts'];
   selectedSeverity: IncidentSeverity | null;
   onSelectSeverity: (severity: IncidentSeverity | null) => void;
 }
@@ -22,17 +22,17 @@ const LABEL_TO_SEVERITY: Record<string, IncidentSeverity> = {
 
 // כרטיס פילוח חומרה בלבד - דונאט עצמאי. לחיצה על פלח בוחרת את רמת
 // החומרה (ה-state עצמו מנוהל ב-IncidentsPage, כמו אצל פילוח המשתמשים)
-export const SeverityBreakdownCard: React.FC<Props> = ({ incidents, selectedSeverity, onSelectSeverity }) => {
+export const SeverityBreakdownCard: React.FC<Props> = ({ severityCounts, selectedSeverity, onSelectSeverity }) => {
   const [infoOpen, setInfoOpen] = useState(false);
 
   const severityData = useMemo(
     () => [
-      { label: 'קריטי', value: incidents.filter((i) => i.severity === IncidentSeverity.Critical).length, color: '#ef4444' },
-      { label: 'גבוה', value: incidents.filter((i) => i.severity === IncidentSeverity.High).length, color: '#f59e0b' },
-      { label: 'בינוני', value: incidents.filter((i) => i.severity === IncidentSeverity.Medium).length, color: '#3b82f6' },
-      { label: 'נמוך', value: incidents.filter((i) => i.severity === IncidentSeverity.Low).length, color: '#90a0b5' },
+      { label: 'קריטי', value: severityCounts[IncidentSeverity.Critical] ?? 0, color: '#ef4444' },
+      { label: 'גבוה', value: severityCounts[IncidentSeverity.High] ?? 0, color: '#f59e0b' },
+      { label: 'בינוני', value: severityCounts[IncidentSeverity.Medium] ?? 0, color: '#3b82f6' },
+      { label: 'נמוך', value: severityCounts[IncidentSeverity.Low] ?? 0, color: '#90a0b5' },
     ],
-    [incidents]
+    [severityCounts]
   );
 
   const selectedLabel = useMemo(

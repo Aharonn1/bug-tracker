@@ -26,7 +26,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToForgotPassword }
       if (err instanceof ApiConnectivityError) {
         // מצרפים את האימייל שהוקלד - זה הדבר היחיד שיש לנו כדי לדעת "אצל מי"
         // קרתה הבעיה, כי אין עדיין טוקן/זהות מאומתת בשלב הזה
-        reportSilentError('CLIENT_HANDLED_API_FAILURE', err.message, err.stack, { attemptedEmail: email });
+        reportSilentError('CLIENT_HANDLED_API_FAILURE', err.message, null, { attemptedEmail: email });
       }
     }
   };

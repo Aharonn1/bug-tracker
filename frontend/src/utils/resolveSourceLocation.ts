@@ -40,8 +40,15 @@ function normalizeSourcePath(rawSource: string): string | null {
   return `frontend/${rawSource.slice(idx)}`;
 }
 
+// מפת הקוד שוקלת פי כמה מהאתר עצמו. בחיבור איטי או במצב חיסכון בנתונים
+// הדיווח נשלח בלי מיקום מפוענח; ה-stack המקורי עדיין מצורף אליו
+function isConstrainedConnection(): boolean {
+  const connection = (navigator as any).connection;
+  return Boolean(connection?.saveData) || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType);
+}
+
 export async function resolveSourceLocation(stack: string | null | undefined): Promise<ResolvedSourceLocation | null> {
-  if (!stack) return null;
+  if (!stack || isConstrainedConnection()) return null;
 
   const frameMatch = stack.match(/(https?:\/\/[^\s)]+\.js):(\d+):(\d+)/);
   if (!frameMatch) return null;

@@ -1,44 +1,25 @@
 import type { AcceptInvitationRequest, Invitation } from '../types/auth.types';
-import { API_BASE_URL, tenantHeaders } from '../config';
-import { throwIfSessionExpired } from './sessionGuard';
-
-const BASE_URL = `${API_BASE_URL}/api/Invitations`;
-const JSON_HEADERS = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
-
-async function errorFrom(res: Response, fallback: string): Promise<Error> {
-  const body = await res.json().catch(() => null);
-  return new Error(body?.detail || body?.message || `${fallback} (${res.status})`);
-}
+import { ApiResponseError, request, send } from './apiClient';
 
 export const invitationService = {
-  async getPending(): Promise<Invitation[]> {
-    const res = await fetch(BASE_URL, { headers: tenantHeaders({ 'Accept': 'application/json' }) });
-    if (!res.ok) { throwIfSessionExpired(res); throw await errorFrom(res, 'שגיאה בטעינת ההזמנות'); }
-    return res.json();
+  getPending(): Promise<Invitation[]> {
+    return request('Invitations', 'שגיאה בטעינת ההזמנות');
   },
 
-  async invite(email: string): Promise<Invitation> {
-    const res = await fetch(BASE_URL, {
-      method: 'POST',
-      headers: tenantHeaders(JSON_HEADERS),
-      body: JSON.stringify({ email }),
-    });
-    if (!res.ok) { throwIfSessionExpired(res); throw await errorFrom(res, 'שליחת ההזמנה נכשלה'); }
-    return res.json();
+  invite(email: string): Promise<Invitation> {
+    return request('Invitations', 'שליחת ההזמנה נכשלה', { method: 'POST', body: { email } });
   },
 
-  async cancel(id: number): Promise<void> {
-    const res = await fetch(`${BASE_URL}/${id}`, { method: 'DELETE', headers: tenantHeaders() });
-    if (!res.ok) { throwIfSessionExpired(res); throw await errorFrom(res, 'ביטול ההזמנה נכשל'); }
+  cancel(id: number): Promise<void> {
+    return request(`Invitations/${id}`, 'ביטול ההזמנה נכשל', { method: 'DELETE' });
   },
 
-  // בלי throwIfSessionExpired - מי שמקבל הזמנה עוד לא מחובר
+  // לא request: מי שמקבל הזמנה עוד לא מחובר, אז 401 לא אומר שההתחברות פגה
   async accept(dto: AcceptInvitationRequest): Promise<void> {
-    const res = await fetch(`${BASE_URL}/accept`, {
-      method: 'POST',
-      headers: tenantHeaders(JSON_HEADERS),
-      body: JSON.stringify(dto),
-    });
-    if (!res.ok) throw await errorFrom(res, 'ההצטרפות נכשלה');
+    const { ok, status, data } = await send('Invitations/accept', { method: 'POST', body: dto });
+    if (!ok) {
+      throw new ApiResponseError(
+        data?.detail || data?.message || `ההצטרפות נכשלה (${status})`, status, 'POST /api/Invitations/accept');
+    }
   },
 };

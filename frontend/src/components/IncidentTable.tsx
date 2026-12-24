@@ -1,5 +1,7 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { IncidentDetailsModal } from './IncidentDetailsModal';
+import { PageLoadBoundary } from './PageLoadBoundary';
+import { lazyPage } from '../utils/lazyPage';
 import { IncidentSeverity, type SystemIncident } from '../types/bug.types';
 import { isSiteAdminEmail } from '../constants/siteAdmin';
 import { getTenantDisplayName, isScaleTestTenant, getEmployeeReporters } from '../constants/tenantDisplayNames';
@@ -8,7 +10,7 @@ import { useAgentDiagnosis } from '../hooks/useAgentDiagnosis';
 // lazy, לא import רגיל - זה גורר את react-markdown (ספרייה לא-זעירה), אבל
 // רלוונטי רק למי שבאמת לוחץ "חקור עם AI" - פעולה נדירה. בלי זה, כל משתמש
 // היה מוריד את זה בטעינת הדף הראשונה, גם אם הוא אף פעם לא לוחץ על הכפתור
-const AgentDiagnosisModal = lazy(() =>
+const AgentDiagnosisModal = lazyPage(() =>
   import('./AgentDiagnosisModal').then((m) => ({ default: m.AgentDiagnosisModal }))
 );
 
@@ -365,9 +367,11 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
 
       {/* מודאל התובנות */}
       {hasOpenedAgentModal && (
-        <Suspense fallback={null}>
-          <AgentDiagnosisModal {...modalProps} />
-        </Suspense>
+        <PageLoadBoundary>
+          <Suspense fallback={null}>
+            <AgentDiagnosisModal {...modalProps} />
+          </Suspense>
+        </PageLoadBoundary>
       )}
 
       <IncidentDetailsModal

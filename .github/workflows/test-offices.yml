@@ -1,0 +1,38 @@
+name: Test offices in the live database
+
+# create רץ פעם אחת, כשקובץ היצירה מגיע ל-main, ולא בפריסות הבאות. כל השאר
+# (מחיקה, דיווח תקלות מדומות ומחיקתן) רק ידנית, דרך Run workflow. בכל מקרה ההרצה מחכה לאישור של
+# production-db, כמו המיגרציות ב-backend-deploy.yml
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/test-offices/create-test-offices.sql'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'create / delete: the 100 offices. report / delete-reports: 200 simulated faults from them'
+        type: choice
+        options: [report, delete-reports, create, delete]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-offices
+
+jobs:
+  run-script:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run script on production database
+        uses: azure/sql-action@v2.4
+        with:
+          connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+          path: scripts/test-offices/${{ inputs.action || 'create' }}-test-offices.sql
+          arguments: '-b'

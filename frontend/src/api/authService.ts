@@ -1,68 +1,34 @@
 import type { AuthResponse, LoginRequest } from '../types/auth.types';
-import { API_BASE_URL, tenantHeaders } from '../config';
 import { ApiConnectivityError } from './ApiConnectivityError';
+import { send } from './apiClient';
 
-const BASE_URL = `${API_BASE_URL}/api/Auth`;
+// לא request: לפני התחברות 401 פירושו "סיסמה שגויה", לא "ההתחברות פגה"
+async function postAuth<T>(path: string, body: unknown, failureMessage: string): Promise<T> {
+  const { status, ok, data } = await send(`Auth/${path}`, { method: 'POST', body });
 
-async function postAuth(path: string, body: unknown): Promise<Response> {
-  try {
-    return await fetch(`${BASE_URL}/${path}`, {
-      method: 'POST',
-      headers: tenantHeaders({
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      }),
-      body: JSON.stringify(body),
-    });
-  } catch {
-    // ה-fetch עצמו נכשל - אין חיבור לרשת, או שהשרת/הענן לא נגיש בכלל
-    // (לא תגובת שגיאה מהשרת, אלא אי-יכולת להגיע אליו מלכתחילה)
-    throw new ApiConnectivityError('לא ניתן להתחבר לשרת - בדוק את חיבור האינטרנט שלך ונסה שוב');
+  if (status >= 500) {
+    throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות');
   }
+  // השרת מחזיר ProblemDetails, וההסבר למשתמש (חשבון נעול, אימייל בכמה
+  // משרדים) נמצא ב-detail
+  if (!ok) throw new Error(data?.detail || data?.message || failureMessage);
+
+  return data as T;
 }
 
 export const authService = {
-  async login(dto: LoginRequest): Promise<AuthResponse> {
-    const res = await postAuth('login', dto);
-
-    if (res.status >= 500) {
-      throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות');
-    }
-
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => null);
-      // השרת מחזיר ProblemDetails, וההסבר למשתמש (חשבון נעול, אימייל בכמה
-      // משרדים) נמצא ב-detail
-      throw new Error(errorData?.detail || errorData?.message || 'אימייל או סיסמה שגויים');
-    }
-
-    return res.json();
+  login(dto: LoginRequest): Promise<AuthResponse> {
+    return postAuth('login', dto, 'אימייל או סיסמה שגויים');
   },
 
   // תמיד "מצליח" מבחינת ה-UI, בין אם האימייל קיים ובין אם לא - תואם את
   // ההתנהגות של השרת (ראו AuthService.ForgotPasswordAsync), לא חושף למי
   // שמנסה לנחש אילו כתובות רשומות במערכת
-  async forgotPassword(email: string): Promise<void> {
-    const res = await postAuth('forgot-password', { email });
-
-    if (res.status >= 500) {
-      throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות');
-    }
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.message || 'הבקשה נכשלה - נסה שוב');
-    }
+  forgotPassword(email: string): Promise<void> {
+    return postAuth('forgot-password', { email }, 'הבקשה נכשלה - נסה שוב');
   },
 
-  async resetPassword(token: string, newPassword: string): Promise<void> {
-    const res = await postAuth('reset-password', { token, newPassword });
-
-    if (res.status >= 500) {
-      throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות');
-    }
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => null);
-      throw new Error(errorData?.message || 'איפוס הסיסמה נכשל');
-    }
+  resetPassword(token: string, newPassword: string): Promise<void> {
+    return postAuth('reset-password', { token, newPassword }, 'איפוס הסיסמה נכשל');
   },
 };

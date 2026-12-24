@@ -138,7 +138,7 @@ export const TenantScaleTestCard: React.FC = () => {
     let page = 1;
     let totalCount = Infinity;
     while ((page - 1) * 200 < totalCount && foundByTenant.size < n) {
-      const result = await incidentService.getAll(undefined, undefined, page, 200);
+      const result = await incidentService.getAll({}, page, 200);
       totalCount = result.totalCount;
       for (const item of result.items) {
         if (item.tenantId.startsWith(TENANT_PREFIX) && !foundByTenant.has(item.tenantId)) {

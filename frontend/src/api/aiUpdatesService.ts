@@ -1,37 +1,18 @@
 import type { ClaudeCodeDigestDto } from '../types/aiUpdates.types';
-import { API_BASE_URL, tenantHeaders } from '../config';
-import { throwIfSessionExpired } from './sessionGuard';
-
-const BASE_URL = `${API_BASE_URL}/api/ClaudeCodeUpdates`;
+import { AI_TIMEOUT_MS, request } from './apiClient';
 
 export const aiUpdatesService = {
-  async getLatest(): Promise<ClaudeCodeDigestDto | null> {
-    const res = await fetch(`${BASE_URL}/latest`, {
-      headers: tenantHeaders({ Accept: 'application/json' }),
-    });
-
-    if (res.status === 204 || res.status === 403) return null;
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`כשל בטעינת עדכוני Claude Code (${res.status})`); }
-    return res.json();
+  getLatest(): Promise<ClaudeCodeDigestDto | null> {
+    return request('ClaudeCodeUpdates/latest', 'כשל בטעינת עדכוני Claude Code', { emptyOn: [204, 403] });
   },
 
   async getAll(): Promise<ClaudeCodeDigestDto[]> {
-    const res = await fetch(`${BASE_URL}/all`, {
-      headers: tenantHeaders({ Accept: 'application/json' }),
-    });
-
-    if (res.status === 403) return [];
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`כשל בטעינת היסטוריית עדכוני Claude Code (${res.status})`); }
-    return res.json();
+    const all = await request<ClaudeCodeDigestDto[] | null>(
+      'ClaudeCodeUpdates/all', 'כשל בטעינת היסטוריית עדכוני Claude Code', { emptyOn: [403] });
+    return all ?? [];
   },
 
-  async checkNow(): Promise<ClaudeCodeDigestDto> {
-    const res = await fetch(`${BASE_URL}/check-now`, {
-      method: 'POST',
-      headers: tenantHeaders({ Accept: 'application/json' }),
-    });
-
-    if (!res.ok) { throwIfSessionExpired(res); throw new Error(`כשל בבדיקת עדכונים (${res.status})`); }
-    return res.json();
+  checkNow(): Promise<ClaudeCodeDigestDto> {
+    return request('ClaudeCodeUpdates/check-now', 'כשל בבדיקת עדכונים', { method: 'POST', timeoutMs: AI_TIMEOUT_MS });
   },
 };

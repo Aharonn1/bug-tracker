@@ -12,7 +12,7 @@ using MyBackendApi.Data;
 namespace MyBackendApi.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261224062247_AddInvitations")]
+    [Migration("20261224150232_AddInvitations")]
     partial class AddInvitations
     {
         /// <inheritdoc />
@@ -116,6 +116,9 @@ namespace MyBackendApi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<Guid?>("ClientRequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -164,6 +167,10 @@ namespace MyBackendApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ReportedByUserId");
+
+                    b.HasIndex("ReportedByUserId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("[ClientRequestId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "CreatedAt");
 
