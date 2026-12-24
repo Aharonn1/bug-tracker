@@ -1,7 +1,7 @@
 name: Test offices in the live database
 
-# create רץ פעם אחת, כשקובץ היצירה מגיע ל-main, ולא בפריסות הבאות. מחיקה (או
-# יצירה חוזרת) רק ידנית, דרך Run workflow. בכל מקרה ההרצה מחכה לאישור של
+# create רץ פעם אחת, כשקובץ היצירה מגיע ל-main, ולא בפריסות הבאות. כל השאר
+# (מחיקה, דיווח תקלות מדומות ומחיקתן) רק ידנית, דרך Run workflow. בכל מקרה ההרצה מחכה לאישור של
 # production-db, כמו המיגרציות ב-backend-deploy.yml
 on:
   push:
@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'create or delete the 100 test offices'
+        description: 'create / delete: the 100 offices. report / delete-reports: 200 simulated faults from them'
         type: choice
-        options: [create, delete]
+        options: [report, delete-reports, create, delete]
         required: true
 
 permissions:

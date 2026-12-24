@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using MyBackendApi.Data;
 using MyBackendApi.Models.Common;
@@ -15,8 +16,17 @@ public class IncidentNotificationService(
     ErrorCatalogCacheService catalogCache,
     ILogger<IncidentNotificationService> logger) : IIncidentNotificationService
 {
+    // משרדי הבדיקה מ-scripts/test-offices. 200 תקלות מדומות היו שולחות 200 מיילים
+    public static bool IsTestOffice(string tenantId) => Regex.IsMatch(tenantId, @"^test-office-[0-9]{3}\z");
+
     public async Task NotifyIncidentOpenedAsync(SystemErrorIncident incident, bool reopened, CancellationToken ct = default)
     {
+        if (IsTestOffice(incident.TenantId))
+        {
+            logger.LogInformation("תקרית {IncidentId} שייכת למשרד בדיקה - לא נשלחת התראה", incident.IncidentId);
+            return;
+        }
+
         var apiKey = configuration["SendGrid:ApiKey"];
         var fromEmail = configuration["SendGrid:FromEmail"];
 
