@@ -366,6 +366,7 @@ public class IncidentService(
 
             existing.OccurrencesCount++;
             existing.LastSeenAt = DateTime.UtcNow;
+            existing.LastTraceId = ValidTraceId(dto.TraceId) ?? existing.LastTraceId;
             RemoveFromQueueOnSave(pendingReportId);
 
             // תקלה שסומנה כפתורה וחזרה נפתחת מחדש. ResolutionNotes נשאר, כדי
@@ -379,6 +380,11 @@ public class IncidentService(
                 existing.ResolvedAt = null;
                 existing.LastOpenedAt = DateTime.UtcNow;
             }
+
+            var spike = await CountInHourAsync(existing, dto.ReceivedAt ?? DateTime.UtcNow, ct);
+            // על תקלה שנפתחה מחדש כבר יוצאת התראה, ותקלה סגורה לא מעניינת
+            if (reopened || existing.IsResolved) spike = null;
+            if (spike is not null) existing.LastSpikeAt = DateTime.UtcNow;
 
             // מוסיפים/מעדכנים את המשתמש הזה ברשימת המדווחים - כל משתמש חדש
             // שנתקל בתקרית נשמר, ולא רק "האחרון" (רבים-לרבים, לא דריסה)
@@ -400,7 +406,8 @@ public class IncidentService(
             {
                 await context.SaveChangesAsync(ct);
                 // בלי סוכן ה-AI בכוונה: הוא רץ אוטומטית רק על תקלה חדשה לגמרי
-                if (reopened) await AlertAsync(existing, reopened: true, ct);
+                if (reopened) await AlertAsync(existing, () => notificationService.NotifyIncidentOpenedAsync(existing, reopened: true, ct));
+                if (spike is not null) await AlertAsync(existing, () => notificationService.NotifyIncidentSpikeAsync(existing, spike, ct));
                 return existing.IncidentId;
             }
             catch (DbUpdateConcurrencyException) when (attempt < MaxConcurrencyRetries)
@@ -416,6 +423,41 @@ public class IncidentService(
         throw new InvalidOperationException(
             $"כשל בעדכון תקרית קיימת (Tenant={tenantId}, Fingerprint={fingerprint}) אחרי {MaxConcurrencyRetries} ניסיונות עקב התנגשויות מקבילות חוזרות");
     }
+
+    // סופר את הדיווח בשעה שבה התקבל, ומחזיר זינוק אם צריך להתריע עליו.
+    // לא שומר: השינוי נכנס לאותו SaveChanges של התקרית
+    private async Task<IncidentSpike?> CountInHourAsync(SystemErrorIncident incident, DateTime receivedAt, CancellationToken ct)
+    {
+        var hour = IncidentSpike.HourOf(receivedAt);
+        var baselineStart = hour - IncidentSpike.BaselineWindow;
+
+        var current = await context.IncidentHourlyCounts.FindAsync([incident.IncidentId, hour], ct);
+        if (current is null)
+        {
+            current = new IncidentHourlyCount { IncidentId = incident.IncidentId, HourStart = hour };
+            context.IncidentHourlyCounts.Add(current);
+            // פעם בשעה לכל תקלה, כדי שהטבלה לא תגדל בלי סוף
+            context.IncidentHourlyCounts.RemoveRange(await context.IncidentHourlyCounts
+                .Where(c => c.IncidentId == incident.IncidentId && c.HourStart < baselineStart)
+                .ToListAsync(ct));
+        }
+        current.Count++;
+
+        if (current.Count < IncidentSpike.MinOccurrences
+            || incident.LastSpikeAt > DateTime.UtcNow - IncidentSpike.QuietPeriod)
+        {
+            return null;
+        }
+
+        var previousDay = await context.IncidentHourlyCounts
+            .Where(c => c.IncidentId == incident.IncidentId && c.HourStart >= baselineStart && c.HourStart < hour)
+            .SumAsync(c => c.Count, ct);
+        return IncidentSpike.Detect(current.Count, previousDay);
+    }
+
+    // הדיווח פתוח גם בלי התחברות, אז לא שומרים כמזהה מעקב סתם טקסט
+    private static string? ValidTraceId(string? traceId) =>
+        OpsInsightsService.IsTraceId(traceId) ? traceId : null;
 
     private async Task<long> CreateNewIncidentAsync(CreateIncidentDto dto, string fingerprint, long? pendingReportId, CancellationToken ct)
     {
@@ -433,6 +475,7 @@ public class IncidentService(
             UserId = dto.UserId,
             ErrorFingerprintHash = fingerprint,
             Status = IncidentStatus.New,
+            LastTraceId = ValidTraceId(dto.TraceId),
             Details = new IncidentDetailPayload
             {
                 StackTrace = dto.StackTrace,
@@ -448,10 +491,16 @@ public class IncidentService(
         }
 
         context.SystemErrorIncidents.Add(incident);
+        context.IncidentHourlyCounts.Add(new IncidentHourlyCount
+        {
+            Incident = incident,
+            HourStart = IncidentSpike.HourOf(dto.ReceivedAt ?? DateTime.UtcNow),
+            Count = 1,
+        });
         RemoveFromQueueOnSave(pendingReportId);
         await context.SaveChangesAsync(ct);
 
-        await AlertAsync(incident, reopened: false, ct);
+        await AlertAsync(incident, () => notificationService.NotifyIncidentOpenedAsync(incident, reopened: false, ct));
 
         // רק על fingerprint חדש לגמרי, לא על הישנות - כך
         // שסוכן ה-AI לא רץ שוב על כל occurrence נוסף של אותה תקרית בדיוק.
@@ -465,13 +514,13 @@ public class IncidentService(
         return incident.IncidentId;
     }
 
-    // התראה על תקלה חדשה או על תקלה פתורה שחזרה, ולא על כל הישנות (שם רק
-    // המונה עולה). כשל כאן לעולם לא מפיל את הקליטה - התקרית כבר נשמרה
-    private async Task AlertAsync(SystemErrorIncident incident, bool reopened, CancellationToken ct)
+    // התראה על תקלה חדשה, על תקלה פתורה שחזרה או על זינוק, ולא על כל הישנות
+    // (שם רק המונה עולה). כשל כאן לעולם לא מפיל את הקליטה - התקרית כבר נשמרה
+    private async Task AlertAsync(SystemErrorIncident incident, Func<Task> notify)
     {
         try
         {
-            await notificationService.NotifyIncidentOpenedAsync(incident, reopened, ct);
+            await notify();
         }
         catch (Exception ex)
         {
@@ -650,6 +699,8 @@ public class IncidentService(
             codeLocationRef,
             AutoRcaReport: i.Details?.AutoRcaReport,
             AutoRcaReportGeneratedAt: i.Details?.AutoRcaReportGeneratedAt,
+            i.LastSpikeAt,
+            i.LastTraceId,
             i.Reporters
                 .OrderByDescending(r => r.LastSeenAt)
                 .Select(r => new IncidentReporterDto(r.UserId, r.User.FullName, r.User.Role, r.OccurrenceCount, r.LastSeenAt))

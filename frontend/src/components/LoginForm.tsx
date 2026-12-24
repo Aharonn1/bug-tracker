@@ -27,7 +27,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSwitchToRegister, onSwit
       if (err instanceof ApiConnectivityError) {
         // מצרפים את האימייל שהוקלד - זה הדבר היחיד שיש לנו כדי לדעת "אצל מי"
         // קרתה הבעיה, כי אין עדיין טוקן/זהות מאומתת בשלב הזה
-        reportSilentError('CLIENT_HANDLED_API_FAILURE', err.message, null, { attemptedEmail: email });
+        reportSilentError('CLIENT_HANDLED_API_FAILURE', err.message, null, { attemptedEmail: email }, err.traceId);
       }
     }
   };

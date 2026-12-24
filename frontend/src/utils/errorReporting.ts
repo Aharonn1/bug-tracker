@@ -68,7 +68,8 @@ async function buildDto(
   errorCode: SilentErrorCode,
   message: string,
   stack?: string | null,
-  extraContext?: Record<string, unknown>
+  extraContext?: Record<string, unknown>,
+  traceId?: string
 ): Promise<CreateIncidentDto> {
   const location = await resolveSourceLocation(stack);
 
@@ -79,6 +80,7 @@ async function buildDto(
     stackTrace: stack ?? null,
     codeLocationFilePath: location?.filePath ?? null,
     codeLocationLine: location?.line ?? null,
+    traceId: traceId ?? null,
     rawPayload: JSON.stringify({
       url: window.location.href,
       userAgent: navigator.userAgent,
@@ -90,21 +92,27 @@ async function buildDto(
 // מדווח בשקט ברקע על תקלה - לא משנה את מה שהמשתמש רואה (ההודעה הידידותית
 // שכבר מוצגת לו נשארת כמו שהיא). אם השרת עצמו לא נגיש כרגע (למשל נפילה
 // מוחלטת), הדיווח נשמר מקומית וייעשה עליו ניסיון חוזר כשהחיבור יחזור.
+// traceId הוא מזהה המעקב של הבקשה שנכשלה, אם התקלה באה מבקשה (ראו traceIdOf).
 // extraContext מאפשר לצרף פרטים ספציפיים למקרה - למשל איזה אימייל ניסה
 // להתחבר כשהכשל קרה לפני שהיה למשתמש טוקן (כדי לדעת "אצל מי" קרתה הבעיה)
 export async function reportSilentError(
   errorCode: SilentErrorCode,
   message: string | null | undefined,
   stack?: string | null,
-  extraContext?: Record<string, unknown>
+  extraContext?: Record<string, unknown>,
+  traceId?: string
 ) {
   if (!message || isNoise(message)) return;
 
-  const dto = await buildDto(errorCode, message, stack, extraContext);
+  const dto = await buildDto(errorCode, message, stack, extraContext, traceId);
 
   trySend(dto).then((ok) => {
     if (!ok) enqueue(dto);
   });
+}
+
+export function traceIdOf(err: unknown): string | undefined {
+  return err instanceof ApiConnectivityError || err instanceof ApiResponseError ? err.traceId : undefined;
 }
 
 // עטיפה נוחה לכשלי API שה-UI כבר מטפל בהם בחן (מציג הודעת שגיאה, לא קורס) -
@@ -117,7 +125,7 @@ export function reportHandledApiFailure(err: unknown) {
   // הפענוח מוריד מפת קוד של מאות KB, בדיוק כשהרשת של הלקוח חלשה
   if (err instanceof ApiConnectivityError || err instanceof ApiResponseError) {
     reportSilentError('CLIENT_HANDLED_API_FAILURE', message, null,
-      err instanceof ApiResponseError ? { request: err.request } : undefined);
+      err instanceof ApiResponseError ? { request: err.request } : undefined, err.traceId);
     return;
   }
   const stack = err instanceof Error ? err.stack : undefined;

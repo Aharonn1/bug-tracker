@@ -1,4 +1,4 @@
-import { reportSilentError } from './errorReporting';
+import { reportSilentError, traceIdOf } from './errorReporting';
 import { isStaleBundleSuspected } from './versionCheck';
 
 // אם כבר ידוע שהטאב טוען גרסה ישנה, מצרף את זה כהקשר - עוזר לצוות התפעול
@@ -18,7 +18,7 @@ function handleUnhandledRejection(event: PromiseRejectionEvent) {
   const reason = event.reason;
   const message = reason instanceof Error ? reason.message : String(reason ?? 'Promise נדחה ללא סיבה ידועה');
   const stack = reason instanceof Error ? reason.stack : undefined;
-  reportSilentError('CLIENT_UNHANDLED_REJECTION', message, stack, staleBundleContext());
+  reportSilentError('CLIENT_UNHANDLED_REJECTION', message, stack, staleBundleContext(), traceIdOf(reason));
 }
 
 let registered = false;

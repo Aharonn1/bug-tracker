@@ -498,6 +498,41 @@ resource responseTimeHighAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
   }
 }
 
+// שגיאות 5xx, גם כאלה שהקוד שלנו לא מספיק לדווח עליהן (קריסה, זיכרון, אתחול).
+// מייל בלבד, בלי ה-webhook: 500 רגיל כבר נרשם כתקרית באתר (GlobalExceptionHandler)
+resource serverErrorsAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
+  name: 'backend-5xx-alert'
+  location: 'global'
+  properties: {
+    description: 'השרת החזיר 5 שגיאות (5xx) או יותר בתוך 5 דקות'
+    severity: 1
+    enabled: true
+    scopes: [
+      appService.id
+    ]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT5M'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          criterionType: 'StaticThresholdCriterion'
+          name: 'Http5xxCriterion'
+          metricName: 'Http5xx'
+          operator: 'GreaterThanOrEqual'
+          threshold: 5
+          timeAggregation: 'Total'
+        }
+      ]
+    }
+    actions: [
+      {
+        actionGroupId: actionGroup.id
+      }
+    ]
+  }
+}
+
 resource sqlDtuHighAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = {
   name: 'sql-dtu-high-alert'
   location: 'global'

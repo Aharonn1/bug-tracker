@@ -15,6 +15,7 @@ public class AppDbContext(
     public DbSet<ErrorCatalog> ErrorCatalogs => Set<ErrorCatalog>();
     public DbSet<SystemErrorIncident> SystemErrorIncidents => Set<SystemErrorIncident>();
     public DbSet<IncidentDetailPayload> IncidentDetailPayloads => Set<IncidentDetailPayload>();
+    public DbSet<IncidentHourlyCount> IncidentHourlyCounts => Set<IncidentHourlyCount>();
     public DbSet<User> Users => Set<User>();
 
     // בכוונה בלי HasQueryFilter - רשומת תפעול/אמינות חוצת-לקוחות, לא נתון

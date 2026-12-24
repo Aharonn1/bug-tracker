@@ -53,6 +53,22 @@ describe('requests on a weak connection', () => {
     await expect(bugService.getAll()).rejects.toBeInstanceOf(ApiConnectivityError);
   });
 
+  it('reports a failed request with the trace id that was sent to the server', async () => {
+    const calls: RequestInit[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      calls.push(init);
+      if (calls.length === 1) throw new TypeError('Failed to fetch');
+      return new Response('{}');
+    }));
+    const error = await incidentService.getAll({}).catch((err) => err);
+    reportHandledApiFailure(error);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const traceparent = (calls[0].headers as Record<string, string>).traceparent;
+    expect(traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+    expect(JSON.parse(calls[1].body as string).traceId).toBe(traceparent.split('-')[1]);
+  });
+
   it('reports a failed request without downloading the source map', async () => {
     respond(500);
     const error = await incidentService.getAll({}).catch((err) => err);

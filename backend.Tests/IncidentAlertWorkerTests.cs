@@ -74,7 +74,7 @@ public class IncidentAlertWorkerTests
         new() { Email = email, FullName = email, PasswordHash = "x", Role = role, TenantId = tenantId, IsActive = active };
 
     private static IncidentAlert MakeAlert(long id, string tenantId, string code = "MINOR", string? message = null) =>
-        new(id, tenantId, code, message ?? $"message-{id}", null, DateTime.UtcNow, Reopened: false);
+        new(id, tenantId, code, message ?? $"message-{id}", null, DateTime.UtcNow, IncidentAlertKind.New);
 
     [Fact]
     public async Task HundredsOfFaults_BecomeOneEmailPerRecipient_AndManagersSeeOnlyTheirOffice()
@@ -111,6 +111,26 @@ public class IncidentAlertWorkerTests
         await _worker.FlushAsync(CancellationToken.None);
 
         Assert.All(_sender.Sent, s => Assert.Equal("[תקרית חדשה] BOOM - office-b", s.Email.Subject));
+    }
+
+    [Fact]
+    public async Task Spike_HasItsOwnEmail_AndANewFaultThatSpikedIsCountedOnce()
+    {
+        var spike = new IncidentSpike(20, 0.5);
+        _queue.Add(MakeAlert(1, "office-a") with { Kind = IncidentAlertKind.Known, Spike = spike });
+        _queue.Add(MakeAlert(2, "office-b"));
+        _queue.Add(MakeAlert(2, "office-b") with { Kind = IncidentAlertKind.Known, Spike = spike });
+
+        await _worker.FlushAsync(CancellationToken.None);
+
+        var known = _sender.Sent.Single(s => s.To == "a@x").Email;
+        Assert.StartsWith("[זינוק בתקלה]", known.Subject);
+        Assert.Contains("ממוצע של 0.5 לשעה", known.Body);
+        Assert.StartsWith("[תקרית חדשה]", _sender.Sent.Single(s => s.To == "b@x").Email.Subject);
+        var summary = _sender.Sent.Single(s => s.To == "site@x").Email;
+        Assert.Contains("2 תקלות", summary.Subject);
+        Assert.Contains("- חדשות: 1", summary.Body);
+        Assert.Contains("זינקו בכמות הדיווחים: 2", summary.Body);
     }
 
     [Fact]

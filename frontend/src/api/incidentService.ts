@@ -1,4 +1,4 @@
-import type { CreateIncidentDto, DbOutageEntry, IncidentFilters, IncidentStats, OfficeIncidentSummary, PagedResult, SystemIncident } from "../types/bug.types";
+import type { CreateIncidentDto, DbOutageEntry, IncidentFilters, IncidentStats, OfficeIncidentSummary, PagedResult, SystemIncident, TraceEvent } from "../types/bug.types";
 import { getReportingTenantId } from '../utils/tenant';
 import { AI_TIMEOUT_MS, request } from './apiClient';
 
@@ -44,6 +44,11 @@ export const incidentService = {
 
   getById(id: number): Promise<SystemIncident> {
     return request(`Incidents/${id}`, `אירוע #${id} לא נמצא`);
+  },
+
+  // null = לתקלה אין מזהה מעקב, או ש-Azure Monitor לא מוגדר בשרת
+  getTrace(id: number): Promise<TraceEvent[] | null> {
+    return request(`Incidents/${id}/trace`, 'שגיאה בטעינת המעקב מהשרת', { emptyOn: [204] });
   },
 
   create(dto: CreateIncidentDto): Promise<{ message: string }> {

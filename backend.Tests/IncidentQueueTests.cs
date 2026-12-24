@@ -43,6 +43,14 @@ public class IncidentQueueTests
             Reopened.Add(reopened);
             return Task.CompletedTask;
         }
+
+        public List<IncidentSpike> Spikes { get; } = [];
+
+        public Task NotifyIncidentSpikeAsync(SystemErrorIncident incident, IncidentSpike spike, CancellationToken ct = default)
+        {
+            Spikes.Add(spike);
+            return Task.CompletedTask;
+        }
     }
 
     private readonly RecordingNotifications _notifications = new();
@@ -173,6 +181,61 @@ public class IncidentQueueTests
         Assert.True(incident.IsResolved);
         Assert.Equal(2, incident.OccurrencesCount);
         Assert.Equal([false], _notifications.Reopened);
+    }
+
+    private Task IngestAsync(string? traceId = null, DateTime? receivedAt = null) =>
+        _services.CreateScope().ServiceProvider.GetRequiredService<IIncidentService>()
+            .IngestIncidentAsync(MakeDto("boom") with { TraceId = traceId, ReceivedAt = receivedAt });
+
+    [Fact]
+    public async Task KnownFaultThatJumps_AlertsOnce_AndIsMarked()
+    {
+        var hour = IncidentSpike.HourOf(DateTime.UtcNow);
+        await IngestAsync(receivedAt: hour.AddHours(-30));
+        await IngestAsync(receivedAt: hour.AddHours(-3));
+        await IngestAsync(receivedAt: hour.AddHours(-2));
+        for (var i = 0; i < 19; i++) await IngestAsync(receivedAt: hour);
+        Assert.Empty(_notifications.Spikes);
+
+        for (var i = 0; i < 40; i++) await IngestAsync(receivedAt: hour);
+
+        var spike = Assert.Single(_notifications.Spikes);
+        Assert.Equal(new IncidentSpike(20, 2 / 24.0), spike);
+        var context = CreateContext();
+        Assert.NotNull((await context.SystemErrorIncidents.IgnoreQueryFilters().SingleAsync()).LastSpikeAt);
+        // הספירה מלפני יותר מיממה נמחקה
+        Assert.Equal([1, 1, 59], await context.IncidentHourlyCounts.IgnoreQueryFilters().OrderBy(c => c.HourStart).Select(c => c.Count).ToListAsync());
+    }
+
+    [Fact]
+    public async Task FaultAtItsUsualHighVolume_IsNotASpike()
+    {
+        await IngestAsync();
+        var context = CreateContext();
+        var hour = IncidentSpike.HourOf(DateTime.UtcNow);
+        var id = (await context.SystemErrorIncidents.IgnoreQueryFilters().SingleAsync()).IncidentId;
+        context.IncidentHourlyCounts.AddRange(Enumerable.Range(1, 23).Select(h =>
+            new IncidentHourlyCount { IncidentId = id, HourStart = hour.AddHours(-h), Count = 30 }));
+        await context.SaveChangesAsync();
+
+        for (var i = 0; i < 40; i++) await IngestAsync(receivedAt: hour);
+
+        Assert.Empty(_notifications.Spikes);
+    }
+
+    [Fact]
+    public async Task Incident_KeepsTheLatestValidTraceId()
+    {
+        var first = new string('a', 32);
+        var second = new string('b', 32);
+        async Task<string?> Saved() => (await CreateContext().SystemErrorIncidents.IgnoreQueryFilters().SingleAsync()).LastTraceId;
+
+        await IngestAsync(first);
+        Assert.Equal(first, await Saved());
+        await IngestAsync(second);
+        await IngestAsync();
+        await IngestAsync("' or 1==1");
+        Assert.Equal(second, await Saved());
     }
 
     [Fact]

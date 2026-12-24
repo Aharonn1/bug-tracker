@@ -5,6 +5,7 @@ using MyBackendApi.Models.Common;
 using MyBackendApi.Models.DTOs.Common;
 using MyBackendApi.Models.DTOs.Ingestion;
 using MyBackendApi.Models.DTOs.Responses;
+using MyBackendApi.Models.DTOs.Telemetry;
 using MyBackendApi.Services.Agent;
 using MyBackendApi.Services.Auth;
 using MyBackendApi.Services.Core;
@@ -24,6 +25,7 @@ public class IncidentsController(
     IRcaAgentService rcaAgentService,
     AzureServiceHealthReader serviceHealthReader,
     DeploymentHistoryService deploymentHistory,
+    OpsInsightsService opsInsightsService,
     ICurrentTenantProvider tenantProvider,
     ICurrentUserProvider currentUserProvider,
     IUserDirectoryService userDirectoryService,
@@ -149,6 +151,35 @@ public class IncidentsController(
         var restrictToUserId = currentUserProvider.IsAdminOrAbove ? null : currentUserProvider.UserId;
         var incident = await incidentService.GetIncidentByIdAsync(id, restrictToUserId, ct);
         return Ok(incident);
+    }
+
+    // מה קרה בשרת ובמסד בהופעה האחרונה של התקלה. SiteAdmin בלבד: אלה לוגים
+    // פנימיים. 204 = אין מזהה מעקב, או שהגישה ל-Azure Monitor לא מוגדרת
+    [HttpGet("{id:long}/trace")]
+    [ProducesResponseType(typeof(IEnumerable<TraceEventDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> GetIncidentTrace([FromRoute] long id, CancellationToken ct)
+    {
+        if (!currentUserProvider.IsSiteAdmin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "רק מנהל-על יכול לגשת לנתון זה" });
+        }
+
+        var incident = await incidentService.GetIncidentByIdAsync(id, ct: ct);
+        if (incident?.LastTraceId is not { } traceId) return NoContent();
+
+        try
+        {
+            var events = await opsInsightsService.GetTraceAsync(traceId, ct);
+            return events is null ? NoContent() : Ok(events);
+        }
+        catch (Exception ex) when (ex is Azure.RequestFailedException or Azure.Identity.AuthenticationFailedException)
+        {
+            logger.LogWarning(ex, "כשל בשליפת המעקב של תקרית {IncidentId} מ-Azure Monitor", id);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Azure Monitor לא זמין כרגע" });
+        }
     }
 
     /// <summary>
