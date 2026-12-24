@@ -43,8 +43,8 @@ const PageLoadingFallback: React.FC = () => (
 );
 
 // טוקן איפוס סיסמה מגיע כפרמטר query על כתובת השורש (?resetToken=...) ולא
-// כנתיב ייעודי - אין בכלל router באפליקציה (ראו comment ב-config.ts על
-// TENANT_ID קבוע), אז זו הדרך הפשוטה ביותר לקשר ישירות מהמייל למסך הנכון
+// כנתיב ייעודי - אין בכלל router באפליקציה, אז זו הדרך הפשוטה ביותר לקשר
+// ישירות מהמייל למסך הנכון
 function getResetTokenFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get('resetToken');
 }

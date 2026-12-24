@@ -1,5 +1,5 @@
 import { incidentService } from '../api/incidentService';
-import { TENANT_ID } from '../config';
+import { getReportingTenantId } from './tenant';
 import type { CreateIncidentDto } from '../types/bug.types';
 import { SessionExpiredError } from '../api/SessionExpiredError';
 import { resolveSourceLocation } from './resolveSourceLocation';
@@ -71,7 +71,7 @@ async function buildDto(
   const location = await resolveSourceLocation(stack);
 
   return {
-    tenantId: TENANT_ID,
+    tenantId: getReportingTenantId(),
     errorCode,
     errorMessage: message,
     stackTrace: stack ?? null,

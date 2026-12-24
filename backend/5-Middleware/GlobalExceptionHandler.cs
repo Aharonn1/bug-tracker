@@ -34,6 +34,7 @@ public class GlobalExceptionHandler(
             AccountLockedException => (HttpStatusCode.Locked, "החשבון נעול זמנית"),
             IpBlockedException => (HttpStatusCode.Forbidden, "הכתובת חסומה זמנית"),
             EmailAlreadyExistsException => (HttpStatusCode.Conflict, "כתובת אימייל כבר רשומה"),
+            AmbiguousTenantException => (HttpStatusCode.Conflict, "האימייל רשום בכמה משרדים"),
             MissingTenantException => (HttpStatusCode.BadRequest, "חסר מזהה לקוח בבקשה"),
             AiServiceUnavailableException => (HttpStatusCode.ServiceUnavailable, "שירות ה-AI החיצוני אינו זמין כרגע"),
             DbUpdateConcurrencyException => (HttpStatusCode.Conflict, "התקלה עודכנה בינתיים על ידי משתמש אחר"),

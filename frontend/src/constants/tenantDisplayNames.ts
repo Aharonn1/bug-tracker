@@ -1,5 +1,6 @@
 import type { IncidentReporter } from '../types/bug.types';
 import { UserRole } from '../types/auth.types';
+import { UNIDENTIFIED_TENANT_ID } from '../utils/tenant';
 
 // שמות תצוגה בעברית לכל Tenant - קוסמטי בלבד, אין להם שום ייצוג ב-DB
 // (ה-TenantId עצמו הוא ה-slug הטכני, למשל "cohen-gold-law")
@@ -9,6 +10,7 @@ export const TENANT_DISPLAY_NAMES: Record<string, string> = {
   'cohen-gold-law': "כהן-גולד ושות', עורכי דין",
   'mizrahi-partners': 'מזרחי ושותפים, משרד עורכי דין',
   'ben-ami-legal': 'בן-עמי משפטי',
+  [UNIDENTIFIED_TENANT_ID]: 'משרד לא מזוהה',
 };
 
 // "default-tenant" הוא גם ה-slug האמיתי של המשרד הראשי וגם ה-sentinel

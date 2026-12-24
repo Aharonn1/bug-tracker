@@ -1,8 +1,6 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5279';
+import { DEFAULT_TENANT_ID, getLastTenantId } from './utils/tenant';
 
-// מזהה הלקוח (משרד עורכי הדין) הנוכחי - כרגע קבוע כי אין עדיין תמיכה במספר
-// משרדים. השרת מסתמך על ה-header הזה (לא על גוף הבקשה) כדי להפריד בין לקוחות.
-export const TENANT_ID = 'default-tenant';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5279';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'bugtracker.authToken';
 
@@ -12,12 +10,17 @@ export const AUTH_TOKEN_STORAGE_KEY = 'bugtracker.authToken';
 // אי-פעם יעבור (ארגון/שם אחר), צריך לעדכן בשני המקומות
 export const GITHUB_REPO_URL = 'https://github.com/Aharonn1/bug-tracker';
 
-export function tenantHeaders(extra: HeadersInit = {}): HeadersInit {
+// tenantId - המשרד שנשלח ב-X-Tenant-Id. השרת מסתמך עליו רק בבקשה בלי טוקן;
+// אחרי התחברות הוא לוקח את המשרד מהטוקן החתום
+export function tenantHeaders(
+  extra: HeadersInit = {},
+  tenantId: string = getLastTenantId() ?? DEFAULT_TENANT_ID,
+): HeadersInit {
   const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
 
   return {
     ...extra,
-    'X-Tenant-Id': TENANT_ID,
+    'X-Tenant-Id': tenantId,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }

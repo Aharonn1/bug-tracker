@@ -1,6 +1,7 @@
 import type { CreateIncidentDto, DbOutageEntry, PagedResult, SystemIncident } from "../types/bug.types";
 import { API_BASE_URL, tenantHeaders } from '../config';
 import { throwIfSessionExpired } from './sessionGuard';
+import { getReportingTenantId } from '../utils/tenant';
 
 const BASE_URL = `${API_BASE_URL}/api/Incidents`;
 
@@ -64,7 +65,7 @@ export const incidentService = {
       headers: tenantHeaders({
         'Content-Type': 'application/json',
         'Accept': 'application/json'
-      }),
+      }, getReportingTenantId()),
       body: JSON.stringify(dto),
     });
 

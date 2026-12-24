@@ -30,6 +30,8 @@ public class AuthService(
     // (מגיע דרך ה-Shared Framework של Microsoft.NET.Sdk.Web, בלי צורך בחבילה נפרדת)
     private static readonly PasswordHasher<User> Hasher = new();
 
+    private const string DefaultTenantId = "default-tenant";
+
     // Hash קבוע, לא סוד ולא משויך לאף משתמש אמיתי - נוצר פעם אחת בעליית
     // התהליך, משמש רק כ"עבודה מדומה" לאיזון תזמון בנתיב "אימייל לא קיים"
     // (ראו LoginAsync) כדי לא לחשוף קיום/אי-קיום חשבון דרך זמן תגובה
@@ -64,13 +66,13 @@ public class AuthService(
         catch { return null; }
     }
 
-    private async Task LogAttemptAsync(string email, LoginAttemptOutcome outcome, CancellationToken ct)
+    private async Task LogAttemptAsync(string email, LoginAttemptOutcome outcome, string? tenantId, CancellationToken ct)
     {
         context.LoginAttempts.Add(new LoginAttempt
         {
             Email = email,
             IpAddress = ClientIp,
-            TenantId = CurrentTenantIdOrNull(),
+            TenantId = tenantId,
             Outcome = outcome
         });
         await context.SaveChangesAsync(ct);
@@ -85,7 +87,7 @@ public class AuthService(
         var block = await context.BlockedIpAddresses.AsNoTracking().FirstOrDefaultAsync(b => b.IpAddress == ip, ct);
         if (block is not null && block.BlockedUntil > DateTime.UtcNow)
         {
-            await LogAttemptAsync("", LoginAttemptOutcome.IpBlocked, ct);
+            await LogAttemptAsync("", LoginAttemptOutcome.IpBlocked, CurrentTenantIdOrNull(), ct);
             throw new IpBlockedException(block.BlockedUntil - DateTime.UtcNow);
         }
     }
@@ -128,17 +130,66 @@ public class AuthService(
         await context.SaveChangesAsync(ct);
     }
 
+    // המשרד נקבע לפי האימייל: לפני התחברות אף אחד לא יודע עדיין לאיזה משרד
+    // המשתמש שייך, ולכן IgnoreQueryFilters. הייחודיות ב-DB היא per-tenant, אז
+    // ייתכן שאותו אימייל כבר רשום ביותר ממשרד אחד
+    private Task<List<User>> FindActiveAccountsAsync(string email, CancellationToken ct) =>
+        context.Users
+            .IgnoreQueryFilters()
+            .Where(u => u.Email == email && u.IsActive)
+            .OrderBy(u => u.Id)
+            .ToListAsync(ct);
+
+    // כמעט תמיד יש התאמה אחת. כשאותו אימייל ואותה סיסמה קיימים בכמה משרדים,
+    // מעדיפים את המשרד האחרון מהדפדפן הזה (ה-header), ואז את המשרד הראשי שאליו
+    // התחברו עד היום. מעבר לזה לא מנחשים. בטוח לסמוך כאן על ה-header: הוא רק
+    // בוחר בין חשבונות שהסיסמה כבר אומתה מולם
+    private User SelectAccount(List<User> matches)
+    {
+        if (matches.Count == 1) return matches[0];
+
+        var lastTenantId = CurrentTenantIdOrNull();
+        return matches.FirstOrDefault(u => u.TenantId == lastTenantId)
+            ?? matches.FirstOrDefault(u => u.TenantId == DefaultTenantId)
+            ?? throw new AmbiguousTenantException();
+    }
+
+    private async Task RegisterFailedLoginAsync(string email, List<User> accounts, CancellationToken ct)
+    {
+        var newlyLocked = new List<User>();
+        foreach (var account in accounts)
+        {
+            account.FailedLoginAttempts++;
+            if (account.FailedLoginAttempts < MaxFailedLoginAttempts) continue;
+
+            account.LockedOutUntil = DateTime.UtcNow.Add(LockoutDuration);
+            account.FailedLoginAttempts = 0;
+            newlyLocked.Add(account);
+        }
+        await context.SaveChangesAsync(ct);
+
+        if (newlyLocked.Count == 0)
+        {
+            await LogAttemptAsync(email, LoginAttemptOutcome.InvalidCredentials, accounts[0].TenantId, ct);
+            return;
+        }
+
+        await LogAttemptAsync(email, LoginAttemptOutcome.AccountLocked, newlyLocked[0].TenantId, ct);
+        await CheckAndEscalateIpBanAsync(ct);
+
+        if (newlyLocked.Count == accounts.Count) throw new AccountLockedException(LockoutDuration);
+    }
+
     public async Task<AuthResponseDto> LoginAsync(LoginRequestDto dto, CancellationToken ct = default)
     {
         // נבדק *לפני* כל גישה לטבלת המשתמשים - IP חסום לא אמור לגרום לשום
         // שאילתה נוספת, אותו עיקרון בדיוק כמו "אותה שגיאה למשתמש לא קיים"
         await EnsureIpNotBlockedAsync(ct);
 
-        User? user;
+        List<User> accounts;
         try
         {
-            user = await context.Users
-                .FirstOrDefaultAsync(u => u.Email == dto.Email && u.IsActive, ct);
+            accounts = await FindActiveAccountsAsync(dto.Email, ct);
         }
         catch (Exception ex) when (IsDatabaseConnectivityException(ex))
         {
@@ -148,7 +199,7 @@ public class AuthService(
             throw;
         }
 
-        if (user is null)
+        if (accounts.Count == 0)
         {
             // "עבודה מדומה" - מריצים PBKDF2 מול hash קבוע גם כשהמשתמש לא קיים
             // בכלל, כדי שזמן התגובה לא יבגוד את מה שההודעה עצמה מכוונת להסתיר.
@@ -156,39 +207,33 @@ public class AuthService(
             // (למטה) כולל PBKDF2 יקר בכוונה - פער תזמון מדיד שחושף קיום/אי-קיום
             // חשבון, גם כששתי התשובות זהות לגמרי בתוכן ובקוד הסטטוס
             Hasher.VerifyHashedPassword(new User(), DummyPasswordHash, dto.Password);
-            await LogAttemptAsync(dto.Email, LoginAttemptOutcome.UnknownEmail, ct);
+            await LogAttemptAsync(dto.Email, LoginAttemptOutcome.UnknownEmail, CurrentTenantIdOrNull(), ct);
             throw new InvalidCredentialsException();
         }
 
         // בדיקת נעילה *לפני* אימות הסיסמה - אין טעם לבדוק סיסמה על חשבון
         // שכבר נעול, וזה גם מונע "ניחוש" נוסף על חשבון נעול
-        if (user.LockedOutUntil is { } lockedUntil && lockedUntil > DateTime.UtcNow)
+        var now = DateTime.UtcNow;
+        var unlocked = accounts.Where(u => u.LockedOutUntil is null || u.LockedOutUntil <= now).ToList();
+        if (unlocked.Count == 0)
         {
-            await LogAttemptAsync(dto.Email, LoginAttemptOutcome.AccountLocked, ct);
-            throw new AccountLockedException(lockedUntil - DateTime.UtcNow);
+            await LogAttemptAsync(dto.Email, LoginAttemptOutcome.AccountLocked, accounts[0].TenantId, ct);
+            throw new AccountLockedException(accounts.Min(u => u.LockedOutUntil!.Value) - now);
         }
+
+        var matches = unlocked
+            .Where(u => Hasher.VerifyHashedPassword(u, u.PasswordHash, dto.Password) != PasswordVerificationResult.Failed)
+            .ToList();
 
         // אותה שגיאה בדיוק בין "משתמש לא קיים" ל"סיסמה שגויה" בכוונה - כדי לא
         // לחשוף לתוקף פוטנציאלי אילו כתובות אימייל בכלל רשומות במערכת
-        if (Hasher.VerifyHashedPassword(user, user.PasswordHash, dto.Password) == PasswordVerificationResult.Failed)
+        if (matches.Count == 0)
         {
-            user.FailedLoginAttempts++;
-            if (user.FailedLoginAttempts >= MaxFailedLoginAttempts)
-            {
-                user.LockedOutUntil = DateTime.UtcNow.Add(LockoutDuration);
-                user.FailedLoginAttempts = 0;
-                await context.SaveChangesAsync(ct);
-
-                await LogAttemptAsync(dto.Email, LoginAttemptOutcome.AccountLocked, ct);
-                await CheckAndEscalateIpBanAsync(ct);
-
-                throw new AccountLockedException(LockoutDuration);
-            }
-            await context.SaveChangesAsync(ct);
-
-            await LogAttemptAsync(dto.Email, LoginAttemptOutcome.InvalidCredentials, ct);
+            await RegisterFailedLoginAsync(dto.Email, unlocked, ct);
             throw new InvalidCredentialsException();
         }
+
+        var user = SelectAccount(matches);
 
         // התחברות מוצלחת - מאפסים כל מונה כשלים/נעילה קודמים מה-IP/זמן הזה
         if (user.FailedLoginAttempts != 0 || user.LockedOutUntil is not null)
@@ -198,7 +243,7 @@ public class AuthService(
             await context.SaveChangesAsync(ct);
         }
 
-        await LogAttemptAsync(dto.Email, LoginAttemptOutcome.Success, ct);
+        await LogAttemptAsync(dto.Email, LoginAttemptOutcome.Success, user.TenantId, ct);
         return BuildAuthResponse(user);
     }
 
@@ -208,11 +253,9 @@ public class AuthService(
 
         try
         {
-            // בלי IgnoreQueryFilters בכוונה - הייחודיות של אימייל היא per-tenant,
-            // אז הבדיקה חייבת להיות מוגבלת ללקוח הנוכחי (ה-Global Query Filter
-            // הרגיל כבר עושה את זה). בדיקה גלובלית הייתה חוסמת הרשמה של אדם
-            // במשרד אחד רק כי אותו אימייל כבר רשום במשרד אחר לגמרי
-            var emailTaken = await context.Users.AnyAsync(u => u.Email == dto.Email, ct);
+            // IgnoreQueryFilters בכוונה - ההתחברות מזהה את המשרד לפי האימייל, אז
+            // אימייל חדש חייב להיות ייחודי בכל המשרדים ולא רק בנוכחי
+            var emailTaken = await context.Users.IgnoreQueryFilters().AnyAsync(u => u.Email == dto.Email, ct);
             if (emailTaken) throw new EmailAlreadyExistsException(dto.Email);
 
             var user = new User
@@ -280,9 +323,15 @@ public class AuthService(
     // טוקנים תקפים במקביל - לא בעיה, כל אחד תקף לעצמו עד שמשתמשים בו/פג תוקפו
     public async Task ForgotPasswordAsync(ForgotPasswordRequestDto dto, CancellationToken ct = default)
     {
-        var user = await context.Users.FirstOrDefaultAsync(u => u.Email == dto.Email && u.IsActive, ct);
-        if (user is null) return;
+        // אימייל שרשום בכמה משרדים מקבל קישור לכל חשבון
+        foreach (var user in await FindActiveAccountsAsync(dto.Email, ct))
+        {
+            await CreateAndSendResetTokenAsync(user, ct);
+        }
+    }
 
+    private async Task CreateAndSendResetTokenAsync(User user, CancellationToken ct)
+    {
         var rawToken = GenerateRawToken();
         context.PasswordResetTokens.Add(new PasswordResetToken
         {
@@ -431,6 +480,6 @@ public class AuthService(
         return new AuthResponseDto(
             tokenString,
             expiresAt,
-            new UserResponseDto(user.Id, user.FullName, user.Email, user.Role, user.RestrictedToAiBooklet));
+            new UserResponseDto(user.Id, user.FullName, user.Email, user.Role, user.RestrictedToAiBooklet, user.TenantId));
     }
 }
