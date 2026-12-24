@@ -1,24 +1,25 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { incidentService } from '../api/incidentService';
-import type { PagedResult } from '../types/bug.types';
-import type { SystemIncident } from '../types/bug.types';
+import type { IncidentFilters, PagedResult, SystemIncident } from '../types/bug.types';
 
 const PAGE_SIZE = 50;
+const STATS_POLL_INTERVAL_MS = 2 * 60 * 1000; // 2 דקות
 
 export const useIncidents = () => {
   const [page, setPage] = useState(1);
-  const [unresolvedOnly, setUnresolvedOnlyState] = useState<boolean>(false);
+  const [filters, setFiltersState] = useState<IncidentFilters>({ unresolvedOnly: false, severity: null, createdOn: null });
   const queryClient = useQueryClient();
 
   // שינוי פילטר תמיד חוזר לעמוד 1 - אחרת אפשר "להישאר" בעמוד 5 של פילטר
   // קודם שבפילטר החדש כבר לא קיים בכלל
-  const setUnresolvedOnly = (value: boolean) => {
-    setUnresolvedOnlyState(value);
+  const setFilters = (change: Partial<IncidentFilters>) => {
+    setFiltersState((current) => ({ ...current, ...change }));
     setPage(1);
   };
 
-  const queryKey = ['incidents', unresolvedOnly, page] as const;
+  const queryKey = ['incidents', 'list', filters, page] as const;
+  const statsKey = ['incidents', 'stats'] as const;
 
   // placeholderData: keepPreviousData - במעבר עמוד/פילטר, הטבלה ממשיכה
   // להציג את הנתונים הישנים עד שהחדשים מגיעים, במקום להבזיק למסך טעינה
@@ -27,8 +28,17 @@ export const useIncidents = () => {
   // בזמן הבאת העמוד הבא, בלי לנקות את הטבלה הקיימת
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey,
-    queryFn: () => incidentService.getAll(unresolvedOnly, undefined, page, PAGE_SIZE),
+    queryFn: () => incidentService.getAll(filters, page, PAGE_SIZE),
     placeholderData: keepPreviousData,
+  });
+
+  // אותו מפתח-אב ('incidents') כמו הרשימה, כדי שגם ה-push ירענן את הספירות.
+  // הפולינג נדרש ל-SiteAdmin: אליו השרת לא דוחף תקלות של משרדים אחרים
+  const { data: stats, refetch: refetchStats } = useQuery({
+    queryKey: [...statsKey, filters.unresolvedOnly],
+    queryFn: () => incidentService.getStats(filters.unresolvedOnly),
+    placeholderData: keepPreviousData,
+    refetchInterval: STATS_POLL_INTERVAL_MS,
   });
 
   // עדכון ישיר של המטמון אחרי resolve - אותה תחושת מיידיות שהייתה ב-setIncidents
@@ -56,6 +66,7 @@ export const useIncidents = () => {
             }
           : old
       );
+      queryClient.invalidateQueries({ queryKey: statsKey });
     },
     onError: (err: Error) => {
       alert(`שגיאה: ${err.message}`);
@@ -64,6 +75,7 @@ export const useIncidents = () => {
 
   return {
     incidents: data?.items ?? [],
+    stats,
     totalCount: data?.totalCount ?? 0,
     page,
     setPage,
@@ -71,9 +83,9 @@ export const useIncidents = () => {
     loading: isLoading,
     fetching: isFetching,
     error: error ? 'כשל בתקשורת מול שרת ה-API' : null,
-    unresolvedOnly,
-    setUnresolvedOnly,
-    reload: refetch,
+    filters,
+    setFilters,
+    reload: () => { refetch(); refetchStats(); },
     resolveIncident: (id: number, resolutionNotes?: string) => resolveMutation.mutate({ id, resolutionNotes }),
   };
 };

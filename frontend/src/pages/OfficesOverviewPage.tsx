@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { userService } from '../api/userService';
 import { incidentService } from '../api/incidentService';
 import type { UserSummary } from '../types/auth.types';
 import { UserRole } from '../types/auth.types';
-import type { SystemIncident } from '../types/bug.types';
+import type { OfficeIncidentSummary } from '../types/bug.types';
 import { colors, radius, severityPalette, shadow, spacing } from '../styles/theme';
 import { SectionHeader } from '../components/ui/SectionHeader';
+import { Pager } from '../components/ui/Pager';
 import { InfoButton } from '../components/ui/InfoButton';
 import { MetricInfoModal } from '../components/ui/MetricInfoModal';
 import { TENANT_DISPLAY_NAMES, getEmployeeReporters } from '../constants/tenantDisplayNames';
@@ -13,17 +15,18 @@ import { TENANT_DISPLAY_NAMES, getEmployeeReporters } from '../constants/tenantD
 // הסבר "מה קורה מאחורי הקלעים" - זהה לכל כרטיס משרד, כי זה אותו מנגנון
 // בדיוק שרץ עבור כולם, רק עם נתונים שונים
 const OFFICES_OVERVIEW_EXPLAIN = {
-  source: 'frontend' as const,
+  source: 'code' as const,
   body: [
-    'אין endpoint ייעודי ל"סקירת משרדים" בשרת - העמוד שולף את כל המשתמשים ואת התקריות (עד 200 הראשונות) דרך שני endpoints כלליים שכבר קיימים, ומקבץ אותם למשרדים ישירות בדפדפן (JavaScript), לפי TenantId.',
-    'המשמעות: אם יש יותר מ-200 תקריות בסך הכול במערכת, התצוגה כאן לא בהכרח משקפת את כולן - זו מגבלה אמיתית, לא רק ניסוח-יתר.',
+    'השרת סופר את כל התקלות של כל משרד, בלי הגבלת כמות. רשימת התקלות עצמה נטענת כשפותחים משרד, 50 בכל עמוד, והפתוחות מופיעות קודם.',
+    'תקלה שקרתה לפני התחברות, ולכן אין לה עובד מזוהה, נספרת למשרד שממנו הגיעה. אם גם המשרד לא ידוע היא מופיעה תחת "משרד לא מזוהה".',
   ],
   qa: [
-    { q: 'יש כאן קוד שרת ייעודי שמחשב את הסיכום הזה?', a: 'לא - זה בנוי כולו בדפדפן, מתוך שני endpoints כלליים שכבר קיימים (משתמשים ותקריות), לא endpoint מיוחד ל"משרדים".' },
-    { q: 'זה מציג תמונה מלאה של כל התקריות בכל המשרדים?', a: 'לא לגמרי - הנתונים מוגבלים ל-200 התקריות הראשונות שמגיעות מה-API. אם יש יותר מזה בסך הכול, התצוגה הזו לא תשקף הכל.' },
-    { q: 'למה בכלל לבנות את זה ככה, בלי endpoint ייעודי?', a: 'כי זה מסך פנימי ל-SiteAdmin בלבד, בשימוש נדיר יחסית - לא הצדיק עדיין להשקיע ב-endpoint מיוחד. אם ההיקף יגדל, זה המקום הראשון שכדאי לשדרג.' },
+    { q: 'יש תקלות שלא מופיעות כאן?', a: 'כן, שלושה סוגים: תקלות שרק מנהל-העל דיווח עליהן (פעילות בדיקה), תקלות של בדיקת העומס, והתראות תשתית של Azure, שלא שייכות לאף משרד. כולן מופיעות במסך "ניטור תקלות מערכת".' },
   ],
 };
+
+const PAGE_SIZE = 50;
+const REFRESH_INTERVAL_MS = 2 * 60 * 1000; // 2 דקות
 
 const SEVERITY_ORDER = [4, 3, 2, 1] as const;
 const SEVERITY_LABELS: Record<number, { label: string; short: string; key: keyof typeof severityPalette }> = {
@@ -38,37 +41,27 @@ interface OfficeGroup {
   displayName: string;
   manager: UserSummary | null;
   employees: UserSummary[];
-  incidents: SystemIncident[];
-  unresolvedCount: number;
-  severityCounts: Record<number, number>;
+  totalCount: number;
+  openCount: number;
+  severityCounts: OfficeIncidentSummary['severityCounts'];
 }
 
-function buildOfficeGroups(users: UserSummary[], incidents: SystemIncident[]): OfficeGroup[] {
-  const tenantIds = Array.from(new Set(users.map((u) => u.tenantId))).sort();
+function buildOfficeGroups(users: UserSummary[], summaries: OfficeIncidentSummary[]): OfficeGroup[] {
+  // גם משרד בלי משתמשים, כמו "משרד לא מזוהה", מופיע אם יש לו תקלות
+  const tenantIds = Array.from(new Set([...users, ...summaries].map((x) => x.tenantId))).sort();
 
   return tenantIds.map((tenantId) => {
     const tenantUsers = users.filter((u) => u.tenantId === tenantId);
-    // תקריות שדווחו רק ע"י ה-SiteAdmin (או בלי מדווח מזוהה בכלל) לא נחשבות
-    // "פעילות המשרד" - אותו שיקול שכבר חל על התצוגה של מנהל/ת המשרד עצמה
-    // (IncidentsController.excludeSiteAdminOnlyIncidents), מוחל כאן גם כש-
-    // SiteAdmin עצמו מסתכל על משרד ספציפי מתוך "סקירת משרדים" - חוץ
-    // מ"המשרד הראשי" עצמו, שהוא בפועל חשבונו האישי (getEmployeeReporters)
-    const tenantIncidents = incidents.filter(
-      (i) => i.tenantId === tenantId && getEmployeeReporters(i.tenantId, i.reportedByUsers).length > 0
-    );
-    const severityCounts: Record<number, number> = {};
-    for (const inc of tenantIncidents) {
-      severityCounts[inc.severity] = (severityCounts[inc.severity] ?? 0) + 1;
-    }
+    const summary = summaries.find((s) => s.tenantId === tenantId);
 
     return {
       tenantId,
       displayName: TENANT_DISPLAY_NAMES[tenantId] ?? tenantId,
       manager: tenantUsers.find((u) => u.role === UserRole.Admin) ?? null,
       employees: tenantUsers.filter((u) => u.role === UserRole.User),
-      incidents: tenantIncidents,
-      unresolvedCount: tenantIncidents.filter((i) => !i.isResolved).length,
-      severityCounts,
+      totalCount: summary?.totalCount ?? 0,
+      openCount: summary?.openCount ?? 0,
+      severityCounts: summary?.severityCounts ?? {},
     };
   });
 }
@@ -77,8 +70,8 @@ function initials(fullName: string): string {
   return fullName.split(' ').map((p) => p[0]).slice(0, 2).join('');
 }
 
-const SeverityChips: React.FC<{ counts: Record<number, number> }> = ({ counts }) => {
-  const present = SEVERITY_ORDER.filter((s) => counts[s] > 0);
+const SeverityChips: React.FC<{ counts: OfficeIncidentSummary['severityCounts'] }> = ({ counts }) => {
+  const present = SEVERITY_ORDER.filter((s) => (counts[s] ?? 0) > 0);
   if (present.length === 0) {
     return <span style={{ fontSize: '11.5px', color: colors.textFaint }}>אין תקריות</span>;
   }
@@ -118,6 +111,98 @@ const Chevron: React.FC<{ open: boolean }> = ({ open }) => (
     <path d="M6 4L10 8L6 12" stroke={colors.textFaint} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
+
+const OfficeIncidents: React.FC<{ tenantId: string }> = ({ tenantId }) => {
+  const [page, setPage] = useState(1);
+  const { data, isFetching, error } = useQuery({
+    queryKey: ['incidents', 'office', tenantId, page],
+    queryFn: () => incidentService.getByOffice(tenantId, page, PAGE_SIZE),
+    placeholderData: keepPreviousData,
+  });
+
+  const messageStyle = { color: colors.textFaint, fontSize: '12.5px', margin: 0 };
+  if (error) return <p style={{ ...messageStyle, color: colors.dangerSoft }}>{error.message}</p>;
+  if (!data) return <p style={messageStyle}>טוען...</p>;
+  if (data.totalCount === 0) return <p style={messageStyle}>אין תקריות עבור משרד זה</p>;
+
+  return (
+    <>
+      <div style={{ overflowX: 'auto', background: colors.surface, borderRadius: radius.lg, border: `1px solid ${colors.borderSubtle}` }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', color: colors.textSecondary, fontSize: '12.5px' }}>
+          <thead>
+            <tr style={{ background: colors.card, borderBottom: `1px solid ${colors.border}` }}>
+              <th style={{ padding: '10px 12px' }}>חומרה</th>
+              <th style={{ padding: '10px 12px' }}>קוד שגיאה</th>
+              <th style={{ padding: '10px 12px' }}>תיאור</th>
+              <th style={{ padding: '10px 12px' }}>מערכת</th>
+              <th style={{ padding: '10px 12px', textAlign: 'center' }}>הופעות</th>
+              <th style={{ padding: '10px 12px' }}>עדכון אחרון</th>
+              <th style={{ padding: '10px 12px' }}>דווח ע"י</th>
+              <th style={{ padding: '10px 12px' }}>סטטוס</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((incident, idx) => {
+              const severity = SEVERITY_LABELS[incident.severity] ?? SEVERITY_LABELS[2];
+              const palette = severityPalette[severity.key];
+              const employeeReporters = getEmployeeReporters(incident.tenantId, incident.reportedByUsers);
+              return (
+                <tr
+                  key={incident.incidentId}
+                  style={{
+                    borderBottom: `1px solid ${colors.borderSubtle}`,
+                    backgroundColor: idx % 2 === 1 ? colors.surfaceRaised : 'transparent',
+                  }}
+                >
+                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                    <span
+                      style={{
+                        fontSize: '10.5px',
+                        fontWeight: 700,
+                        padding: '3px 9px',
+                        borderRadius: '999px',
+                        backgroundColor: palette.bg,
+                        color: palette.text,
+                      }}
+                    >
+                      {severity.label}
+                    </span>
+                  </td>
+                  <td style={{ padding: '10px 12px', fontWeight: 600, color: colors.textPrimary, whiteSpace: 'nowrap' }}>
+                    {incident.errorCode}
+                  </td>
+                  <td style={{ padding: '10px 12px', color: colors.textMuted, maxWidth: '360px' }}>
+                    {incident.hebrewDescription}
+                  </td>
+                  <td style={{ padding: '10px 12px', color: colors.accentSoft, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                    {incident.subsystem}
+                  </td>
+                  <td style={{ padding: '10px 12px', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
+                    {incident.occurrencesCount}
+                  </td>
+                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px', color: colors.textFaint }}>
+                    {new Date(incident.lastSeenAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                  </td>
+                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px' }}>
+                    {employeeReporters.map((r) => r.userName).join(', ') || 'לא ידוע'}
+                  </td>
+                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                    {incident.isResolved ? (
+                      <span style={{ color: colors.successSoft, fontWeight: 700, fontSize: '11.5px' }}>✓ נפתרה</span>
+                    ) : (
+                      <span style={{ color: colors.dangerSoft, fontWeight: 700, fontSize: '11.5px' }}>● פתוחה</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Pager page={page} pageSize={PAGE_SIZE} totalCount={data.totalCount} onPageChange={setPage} disabled={isFetching} />
+    </>
+  );
+};
 
 const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () => void }> = ({ office, open, onToggle }) => {
   const [hovered, setHovered] = useState(false);
@@ -185,10 +270,12 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
         <div style={{ display: 'flex', alignItems: 'center', gap: spacing.lg, flexShrink: 0 }}>
           <SeverityChips counts={office.severityCounts} />
           <div style={{ textAlign: 'center', minWidth: '52px' }}>
-            <div style={{ fontSize: '18px', fontWeight: 700, color: office.unresolvedCount > 0 ? colors.dangerSoft : colors.textPrimary, fontVariantNumeric: 'tabular-nums' }}>
-              {office.incidents.length}
+            <div style={{ fontSize: '18px', fontWeight: 700, color: office.openCount > 0 ? colors.dangerSoft : colors.textPrimary, fontVariantNumeric: 'tabular-nums' }}>
+              {office.totalCount}
             </div>
-            <div style={{ fontSize: '10px', color: colors.textFaint }}>תקריות</div>
+            <div style={{ fontSize: '10px', color: colors.textFaint }}>
+              תקריות{office.openCount > 0 && ` · ${office.openCount} פתוחות`}
+            </div>
           </div>
         </div>
       </button>
@@ -210,82 +297,7 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
             </div>
           </div>
 
-          {office.incidents.length === 0 ? (
-            <p style={{ color: colors.textFaint, fontSize: '12.5px', margin: 0 }}>אין תקריות עבור משרד זה</p>
-          ) : (
-            <div style={{ overflowX: 'auto', background: colors.surface, borderRadius: radius.lg, border: `1px solid ${colors.borderSubtle}` }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', color: colors.textSecondary, fontSize: '12.5px' }}>
-                <thead>
-                  <tr style={{ background: colors.card, borderBottom: `1px solid ${colors.border}` }}>
-                    <th style={{ padding: '10px 12px' }}>חומרה</th>
-                    <th style={{ padding: '10px 12px' }}>קוד שגיאה</th>
-                    <th style={{ padding: '10px 12px' }}>תיאור</th>
-                    <th style={{ padding: '10px 12px' }}>מערכת</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>הופעות</th>
-                    <th style={{ padding: '10px 12px' }}>עדכון אחרון</th>
-                    <th style={{ padding: '10px 12px' }}>דווח ע"י</th>
-                    <th style={{ padding: '10px 12px' }}>סטטוס</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {office.incidents.map((incident, idx) => {
-                    const severity = SEVERITY_LABELS[incident.severity] ?? SEVERITY_LABELS[2];
-                    const palette = severityPalette[severity.key];
-                    const employeeReporters = getEmployeeReporters(incident.tenantId, incident.reportedByUsers);
-                    return (
-                      <tr
-                        key={incident.incidentId}
-                        style={{
-                          borderBottom: `1px solid ${colors.borderSubtle}`,
-                          backgroundColor: idx % 2 === 1 ? colors.surfaceRaised : 'transparent',
-                        }}
-                      >
-                        <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                          <span
-                            style={{
-                              fontSize: '10.5px',
-                              fontWeight: 700,
-                              padding: '3px 9px',
-                              borderRadius: '999px',
-                              backgroundColor: palette.bg,
-                              color: palette.text,
-                            }}
-                          >
-                            {severity.label}
-                          </span>
-                        </td>
-                        <td style={{ padding: '10px 12px', fontWeight: 600, color: colors.textPrimary, whiteSpace: 'nowrap' }}>
-                          {incident.errorCode}
-                        </td>
-                        <td style={{ padding: '10px 12px', color: colors.textMuted, maxWidth: '360px' }}>
-                          {incident.hebrewDescription}
-                        </td>
-                        <td style={{ padding: '10px 12px', color: colors.accentSoft, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                          {incident.subsystem}
-                        </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
-                          {incident.occurrencesCount}
-                        </td>
-                        <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px', color: colors.textFaint }}>
-                          {new Date(incident.lastSeenAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                        </td>
-                        <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px' }}>
-                          {employeeReporters.map((r) => r.userName).join(', ') || 'לא ידוע'}
-                        </td>
-                        <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                          {incident.isResolved ? (
-                            <span style={{ color: colors.successSoft, fontWeight: 700, fontSize: '11.5px' }}>✓ נפתרה</span>
-                          ) : (
-                            <span style={{ color: colors.dangerSoft, fontWeight: 700, fontSize: '11.5px' }}>● פתוחה</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <OfficeIncidents tenantId={office.tenantId} />
         </div>
       )}
 
@@ -303,37 +315,22 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
 };
 
 export const OfficesOverviewPage: React.FC = () => {
-  const [users, setUsers] = useState<UserSummary[] | null>(null);
-  const [incidents, setIncidents] = useState<SystemIncident[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [openTenantId, setOpenTenantId] = useState<string | null>(null);
+  const { data: users, error: usersError } = useQuery({
+    queryKey: ['users'],
+    queryFn: () => userService.getAll(),
+  });
+  const { data: summaries, error: summariesError } = useQuery({
+    queryKey: ['incidents', 'offices'],
+    queryFn: () => incidentService.getOfficeSummaries(),
+    refetchInterval: REFRESH_INTERVAL_MS,
+  });
+  // אחרי טעינה ראשונה, רענון שנכשל לא מחליף את הנתונים בהודעת שגיאה
+  const error = users && summaries ? null : usersError ?? summariesError;
 
-  useEffect(() => {
-    let cancelled = false;
+  const offices = useMemo(() => (users && summaries ? buildOfficeGroups(users, summaries) : []), [users, summaries]);
 
-    (async () => {
-      try {
-        const [usersResult, incidentsResult] = await Promise.all([
-          userService.getAll(),
-          incidentService.getAll(undefined, undefined, 1, 200),
-        ]);
-        if (cancelled) return;
-        setUsers(usersResult);
-        setIncidents(incidentsResult.items);
-      } catch (err: any) {
-        if (!cancelled) setError(err.message || 'כשל בטעינת סקירת המשרדים');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    return () => { cancelled = true; };
-  }, []);
-
-  const offices = useMemo(() => (users && incidents ? buildOfficeGroups(users, incidents) : []), [users, incidents]);
-
-  if (loading) {
+  if (!error && (!users || !summaries)) {
     return (
       <section>
         <SectionHeader title="סקירת משרדים" subtitle="משרדים, מנהלי משרד, ותקלות לפי לקוח" />
@@ -342,28 +339,26 @@ export const OfficesOverviewPage: React.FC = () => {
     );
   }
 
-  if (error || !users || !incidents) {
+  if (error || !users) {
     return (
       <section>
         <SectionHeader title="סקירת משרדים" subtitle="משרדים, מנהלי משרד, ותקלות לפי לקוח" />
         <div style={{ padding: spacing.lg, backgroundColor: colors.dangerBg, border: `1px solid ${colors.dangerBorder}`, borderRadius: radius.md, color: colors.dangerSoft, fontSize: '13px' }}>
-          {error ?? 'שגיאה לא צפויה'}
-          {error?.includes('403') && ' - עמוד זה זמין רק למנהל-העל (SiteAdmin) חוצה-הלקוחות.'}
+          {error?.message ?? 'שגיאה לא צפויה'}
+          {error?.message.includes('403') && ' - עמוד זה זמין רק למנהל-העל (SiteAdmin) חוצה-הלקוחות.'}
         </div>
       </section>
     );
   }
 
-  // סכום התקריות המסוננות לכל משרד (לא incidents.length הגולמי) - כדי שהמספר
-  // כאן יתאים בדיוק למה שמוצג בפועל כשפותחים כל משרד, לא יכלול תקריות
-  // שדווחו רק ע"י ה-SiteAdmin
-  const totalEmployeeIncidents = offices.reduce((sum, o) => sum + o.incidents.length, 0);
+  const totalIncidents = offices.reduce((sum, o) => sum + o.totalCount, 0);
+  const totalOpen = offices.reduce((sum, o) => sum + o.openCount, 0);
 
   return (
     <section>
       <SectionHeader
         title="סקירת משרדים"
-        subtitle={`${offices.length} משרדים, ${users.length} משתמשים, ${totalEmployeeIncidents} תקריות - תצוגה חוצת-לקוחות. לחצו על משרד כדי לראות את התקריות שלו`}
+        subtitle={`${offices.length} משרדים, ${users.length} משתמשים, ${totalIncidents} תקריות, מתוכן ${totalOpen} פתוחות - תצוגה חוצת-לקוחות. לחצו על משרד כדי לראות את התקריות שלו`}
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>

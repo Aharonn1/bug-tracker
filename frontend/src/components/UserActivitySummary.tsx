@@ -62,7 +62,7 @@ export const UserActivitySummary: React.FC<Props> = ({ title, counts: countsMap,
       }
     >
       <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: colors.textFaint }}>
-        לחיצה על משתמש מסננת את טבלת התקלות למטה להציג רק את שלו
+        לפי התקלות שבעמוד הנוכחי. לחיצה על משתמש מסננת את טבלת התקלות למטה להציג רק את שלו
       </p>
       <HorizontalBarChart data={data} selectedLabel={selectedUser} onBarClick={handleBarClick} />
       {infoOpen && (

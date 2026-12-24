@@ -1,0 +1,87 @@
+using System.Text;
+using MyBackendApi.Models.Common;
+using MyBackendApi.Models.Entities;
+
+namespace MyBackendApi.Services.Notifications;
+
+public record IncidentAlertEmail(string Subject, string Body)
+{
+    // המייל סופר את כל התקלות, ומפרט רק את החמורות והחדשות ביותר
+    public const int MaxDetailedAlerts = 50;
+    private const int MaxMessageLength = 200;
+
+    public static IncidentAlertEmail Compose(
+        IReadOnlyList<IncidentAlert> alerts, IReadOnlyDictionary<string, ErrorCatalog> catalogs)
+    {
+        IncidentSeverity SeverityOf(IncidentAlert a) =>
+            catalogs.GetValueOrDefault(a.ErrorCode)?.SeverityLevel ?? IncidentSeverity.Medium;
+
+        return alerts.Count == 1
+            ? ComposeSingle(alerts[0], SeverityOf(alerts[0]))
+            : ComposeSummary(alerts, SeverityOf);
+    }
+
+    private static IncidentAlertEmail ComposeSingle(IncidentAlert alert, IncidentSeverity severity) => new(
+        $"[{(alert.Reopened ? "תקלה שנפתרה חזרה" : "תקרית חדשה")}] {alert.ErrorCode} - {alert.TenantId}",
+        $"""
+        {(alert.Reopened ? "תקלה שסומנה כפתורה חזרה ונפתחה מחדש:" : "תקרית חדשה התגלתה במערכת (לא הישנות של תקרית קיימת):")}
+
+        לקוח/משרד: {alert.TenantId}
+        קוד שגיאה: {alert.ErrorCode}
+        חומרה: {severity}
+        הודעה: {alert.ErrorMessage}
+        מספר תיק: {alert.CaseNumber ?? "ללא"}
+        זמן התרחשות: {alert.OccurredAt:yyyy-MM-dd HH:mm:ss} UTC
+        מזהה תקרית: {alert.IncidentId}
+
+        הודעה אוטומטית ממערכת ניטור התקלות.
+        """);
+
+    private static IncidentAlertEmail ComposeSummary(
+        IReadOnlyList<IncidentAlert> alerts, Func<IncidentAlert, IncidentSeverity> severityOf)
+    {
+        var offices = alerts.GroupBy(a => a.TenantId).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
+        var detailed = alerts
+            .OrderByDescending(severityOf)
+            .ThenByDescending(a => a.OccurredAt)
+            .Take(MaxDetailedAlerts)
+            .ToList();
+
+        var body = new StringBuilder();
+        body.AppendLine($"{alerts.Count} תקלות נפתחו מאז המייל הקודם, מתוכן {alerts.Count(a => a.Reopened)} שסומנו כפתורות וחזרו.");
+        body.AppendLine();
+        body.AppendLine("לפי חומרה:");
+        foreach (var group in alerts.GroupBy(severityOf).OrderByDescending(g => g.Key))
+        {
+            body.AppendLine($"- {group.Key}: {group.Count()}");
+        }
+        body.AppendLine();
+        body.AppendLine("לפי משרד:");
+        foreach (var office in offices)
+        {
+            body.AppendLine($"- {office.Key}: {office.Count()}");
+        }
+        body.AppendLine();
+        body.AppendLine("פירוט, מהחמורה לקלה:");
+        foreach (var alert in detailed)
+        {
+            body.AppendLine($"- #{alert.IncidentId} | {alert.TenantId} | {severityOf(alert)} | {alert.ErrorCode}{(alert.Reopened ? " | חזרה" : "")} | {alert.OccurredAt:yyyy-MM-dd HH:mm} UTC");
+            body.AppendLine($"  {Shorten(alert.ErrorMessage)}");
+        }
+        if (alerts.Count > detailed.Count)
+        {
+            body.AppendLine($"ועוד {alerts.Count - detailed.Count} תקלות שמופיעות באתר.");
+        }
+        body.AppendLine();
+        body.Append("הודעה אוטומטית ממערכת ניטור התקלות.");
+
+        var where = offices.Count == 1 ? offices[0].Key : $"{offices.Count} משרדים";
+        return new IncidentAlertEmail($"[סיכום תקלות] {alerts.Count} תקלות - {where}", body.ToString());
+    }
+
+    private static string Shorten(string message)
+    {
+        var oneLine = message.ReplaceLineEndings(" ");
+        return oneLine.Length <= MaxMessageLength ? oneLine : oneLine[..MaxMessageLength] + "...";
+    }
+}
