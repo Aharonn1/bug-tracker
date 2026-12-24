@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using MyBackendApi.Exceptions;
 using MyBackendApi.Models.Common;
 using MyBackendApi.Models.DTOs.Ingestion;
 using MyBackendApi.Models.DTOs.Telemetry;
@@ -16,7 +17,7 @@ namespace MyBackendApi.Controllers;
 [Route("api/[controller]")]
 public class TelemetryController(
     TelemetryAnalysisService analysisService,
-    IncidentChannelQueue queue,
+    IncidentQueue queue,
     OpsInsightsService opsInsightsService,
     AzureSqlMetricsService sqlMetricsService,
     AzureAppServiceMetricsService appServiceMetricsService,
@@ -61,18 +62,26 @@ public class TelemetryController(
             // על אותה בעיה יצטברו לתקרית אחת. ה-station עדיין לא ממומש בפועל בפרונט
             // (תמיד null) כך שגם הוא לא עזר לבידול. ההודעה עכשיו קבועה וגנרית -
             // המספר המדויק עדיין נשמר, רק ב-RawPayload, שלא משפיע על ה-Fingerprint
-            await queue.QueueIncidentAsync(new CreateIncidentDto(
-                TenantId: tenantProvider.TenantId,
-                ErrorCode: "CLIENT_NETWORK_DEGRADED",
-                CaseNumber: null,
-                ExternalReferenceId: null,
-                ClientStationId: dto.StationId,
-                UserId: null,
-                ErrorMessage: "Client network latency degraded",
-                StackTrace: null,
-                RawPayload: $"Exact latency: {dto.LatencyMs}ms ({dto.EffectiveConnectionType}), station: {dto.StationId ?? "unknown"}",
-                ReportedByUserId: currentUserProvider.UserId
-            ), ct);
+            try
+            {
+                await queue.QueueIncidentAsync(new CreateIncidentDto(
+                    TenantId: tenantProvider.TenantId,
+                    ErrorCode: "CLIENT_NETWORK_DEGRADED",
+                    CaseNumber: null,
+                    ExternalReferenceId: null,
+                    ClientStationId: dto.StationId,
+                    UserId: null,
+                    ErrorMessage: "Client network latency degraded",
+                    StackTrace: null,
+                    RawPayload: $"Exact latency: {dto.LatencyMs}ms ({dto.EffectiveConnectionType}), station: {dto.StationId ?? "unknown"}",
+                    ReportedByUserId: currentUserProvider.UserId
+                ), ct);
+            }
+            catch (IncidentQueueUnavailableException ex)
+            {
+                // תוצאת הבדיקה לא תלויה במסד, אז המשתמש מקבל אותה גם כשהתיעוד נכשל
+                logger.LogWarning(ex, "איטיות רשת אצל לקוח לא תועדה - התור לא זמין");
+            }
         }
 
         return Ok(report);

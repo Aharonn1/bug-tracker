@@ -23,6 +23,7 @@ public record IncidentResponseDto(
     int OccurrencesCount,
     DateTime CreatedAt,
     DateTime LastSeenAt,
+    DateTime LastOpenedAt,
     DateTime? ResolvedAt,
     string? ResolutionNotes,
     string? RawPayload,

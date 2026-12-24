@@ -4,5 +4,5 @@ namespace MyBackendApi.Services.Interfaces;
 
 public interface IIncidentNotificationService
 {
-    Task NotifyNewIncidentAsync(SystemErrorIncident incident, CancellationToken ct = default);
+    Task NotifyIncidentOpenedAsync(SystemErrorIncident incident, bool reopened, CancellationToken ct = default);
 }

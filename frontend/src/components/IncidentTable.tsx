@@ -39,6 +39,11 @@ function isSuspectedStaleBundle(rawPayload: string | null): boolean {
   }
 }
 
+// בתקלה חדשה שני הזמנים נקבעים יחד, אז הפרש של ממש אומר שהיא נפתחה מחדש
+function wasReopened(i: SystemIncident): boolean {
+  return new Date(i.lastOpenedAt).getTime() - new Date(i.createdAt).getTime() > 1000;
+}
+
 export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
   const [detailsIncident, setDetailsIncident] = useState<SystemIncident | null>(null);
   const { runAgent, modalProps } = useAgentDiagnosis();
@@ -205,6 +210,11 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
             <span style={{ color: '#4ade80', fontWeight: 'bold' }}>✓ נפתר</span>
           ) : (
             <span style={{ color: '#f87171', fontWeight: 'bold' }}>● פתוח</span>
+          )}
+          {!resolved && wasReopened(i) && (
+            <div style={{ color: '#fde047', fontSize: '11px', marginTop: '4px', whiteSpace: 'nowrap' }}>
+              חזרה ב-{new Date(i.lastOpenedAt).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })}
+            </div>
           )}
         </td>
         <td style={{ padding: '12px' }}>

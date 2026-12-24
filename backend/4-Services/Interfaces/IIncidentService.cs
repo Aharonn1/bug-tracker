@@ -25,7 +25,8 @@ public interface IIncidentService
 
     Task<IncidentResponseDto?> GetIncidentByIdAsync(long id, int? restrictToUserId = null, CancellationToken ct = default);
 
-    Task<IncidentResponseDto> IngestIncidentAsync(CreateIncidentDto dto, CancellationToken ct = default);
+    // pendingReportId - השורה בתור הקבוע שנמחקת יחד עם שמירת התקרית
+    Task<IncidentResponseDto> IngestIncidentAsync(CreateIncidentDto dto, CancellationToken ct = default, long? pendingReportId = null);
 
     Task MarkAsResolvedAsync(long id, int? restrictToUserId = null, string? resolutionNotes = null, CancellationToken ct = default);
 

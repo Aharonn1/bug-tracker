@@ -41,7 +41,7 @@ public class SystemErrorIncidentConfiguration : IEntityTypeConfiguration<SystemE
             .IsUnique()
             .HasDatabaseName("IX_SystemErrorIncidents_Tenant_Fingerprint");
 
-        // מכסה את השאילתה הכי נפוצה באפליקציה: רשימת התקריות (מסך ה-NOC) -
+        // שאילתות לפי זמן היצירה (למשל כלי ה-MCP) -
         // תמיד מסוננת לפי TenantId (Global Query Filter, על כל שאילתה) וממוינת
         // לפי CreatedAt יורד. בלי האינדקס הזה, כל טעינת רשימה אצל כל לקוח
         // הייתה נשענת על סריקת כל התקריות של אותו Tenant (אין אינדקס תומך
@@ -49,6 +49,10 @@ public class SystemErrorIncidentConfiguration : IEntityTypeConfiguration<SystemE
         // מחמיר עם הזמן. לא ייחודי (אין אילוץ, רק ביצועים)
         builder.HasIndex(i => new { i.TenantId, i.CreatedAt })
             .HasDatabaseName("IX_SystemErrorIncidents_Tenant_CreatedAt");
+
+        // המיון של הרשימה ותג ה"חדשות" (ראו LastOpenedAt)
+        builder.HasIndex(i => new { i.TenantId, i.LastOpenedAt })
+            .HasDatabaseName("IX_SystemErrorIncidents_Tenant_LastOpenedAt");
 
         // קשר של 1 ל-1 עם טבלת ה-Payload הכבדה
         builder.HasOne(i => i.Details)

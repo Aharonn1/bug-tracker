@@ -14,7 +14,7 @@ namespace MyBackendApi.Middleware;
 
 public class GlobalExceptionHandler(
     ILogger<GlobalExceptionHandler> logger,
-    IncidentChannelQueue incidentQueue,
+    IncidentQueue incidentQueue,
     DbOutageLog dbOutageLog) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
@@ -27,6 +27,7 @@ public class GlobalExceptionHandler(
         // מיפוי חריגות לקודי HTTP מתאימים
         var (statusCode, title) = exception switch
         {
+            IncidentQueueUnavailableException => (HttpStatusCode.ServiceUnavailable, "קליטת הדיווחים אינה זמינה כרגע"),
             BaseNotFoundException => (HttpStatusCode.NotFound, "המשאב המבוקש לא נמצא"),
             InvalidCredentialsException => (HttpStatusCode.Unauthorized, "התחברות נכשלה"),
             IncorrectCurrentPasswordException => (HttpStatusCode.Unauthorized, "שינוי סיסמה נכשל"),

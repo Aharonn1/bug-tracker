@@ -160,9 +160,9 @@ export const IncidentDetailsModal: React.FC<Props> = ({ incident, onClose }) => 
             </section>
           )}
 
-          {incident.isResolved && incident.resolutionNotes && (
+          {incident.resolutionNotes && (
             <section>
-              <div style={{ fontSize: '12px', color: '#90a0b5', fontWeight: 600, marginBottom: '6px' }}>✅ איך זה נפתר</div>
+              <div style={{ fontSize: '12px', color: '#90a0b5', fontWeight: 600, marginBottom: '6px' }}>{incident.isResolved ? '✅ איך זה נפתר' : 'איך זה נפתר בפעם הקודמת'}</div>
               <div style={{ background: '#052e16', padding: '14px', borderRadius: '8px', border: '1px solid #166534', color: '#bbf7d0', fontSize: '13px', lineHeight: 1.8, whiteSpace: 'pre-wrap' }}>
                 {incident.resolutionNotes}
               </div>
