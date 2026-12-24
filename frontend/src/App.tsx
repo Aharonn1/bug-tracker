@@ -83,7 +83,7 @@ const AuthGate: React.FC = () => {
       justifyContent: 'center',
       backgroundColor: colors.bg,
       direction: 'rtl',
-      padding: '24px',
+      padding: 'clamp(12px, 4vw, 24px)',
       boxSizing: 'border-box',
     }}>
       <div style={{
@@ -196,7 +196,7 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
         onLogout={onLogout}
       />
 
-      <main style={{ flex: 1, padding: '28px 40px', width: '100%', boxSizing: 'border-box' }}>
+      <main style={{ flex: 1, padding: 'clamp(16px, 3vw, 28px) clamp(12px, 4vw, 40px)', width: '100%', boxSizing: 'border-box' }}>
         <NewVersionBanner />
         <DbOutageBanner />
         <ConnectionDiagnosticBanner />

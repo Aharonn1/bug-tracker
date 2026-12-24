@@ -161,7 +161,7 @@ export const AzureAppServiceHealthCard: React.FC = () => {
       ) : (
         <>
           <ResourceHealthBadge health={metrics?.resourceHealth ?? null} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '20px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
               <span style={{ fontSize: '12px', color: colors.textMuted }}>CPU % (App Service Plan) - סף התראה 80%</span>

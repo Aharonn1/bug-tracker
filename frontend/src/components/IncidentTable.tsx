@@ -92,11 +92,11 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
     const attemptedEmail = employeeReporters.length === 0 ? extractAttemptedEmail(i.rawPayload) : null;
     return (
       <tr key={i.incidentId} style={{ borderBottom: '1px solid #1e293b', background: grouped ? 'rgba(15, 23, 42, 0.6)' : resolved ? 'rgba(15, 23, 42, 0.4)' : '#131f37' }}>
-        <td style={{ padding: '12px', fontFamily: 'monospace' }}>#{i.incidentId}</td>
-        <td style={{ padding: '12px' }}>{getSeverityBadge(i.severity)}</td>
-        <td style={{ padding: '12px', fontWeight: 'bold', color: '#38bdf8' }}>{i.subsystem}</td>
-        <td style={{ padding: '12px', fontFamily: 'monospace', color: '#f8fafc' }}>{i.caseNumber || '—'}</td>
-        <td style={{ padding: '12px', maxWidth: '320px' }}>
+        <td data-label="מזהה" style={{ padding: '12px', fontFamily: 'monospace' }}>#{i.incidentId}</td>
+        <td data-label="חומרה" style={{ padding: '12px' }}>{getSeverityBadge(i.severity)}</td>
+        <td data-label="מערכת" style={{ padding: '12px', fontWeight: 'bold', color: '#38bdf8' }}>{i.subsystem}</td>
+        <td data-label="מספר תיק" style={{ padding: '12px', fontFamily: 'monospace', color: '#f8fafc' }}>{i.caseNumber || '—'}</td>
+        <td className="card-main" style={{ padding: '12px', maxWidth: '320px' }}>
           <div style={{
             fontWeight: 'bold',
             color: '#fff',
@@ -149,7 +149,7 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
             פרטים והנחיות ›
           </button>
         </td>
-        <td style={{ padding: '12px', textAlign: 'center' }}>
+        <td data-label="הופעות" style={{ padding: '12px', textAlign: 'center' }}>
           <span
             title={`נראה לאחרונה: ${new Date(i.lastSeenAt).toLocaleString('he-IL')}`}
             style={{
@@ -166,13 +166,13 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
             × {i.occurrencesCount}
           </span>
         </td>
-        <td style={{ padding: '12px', whiteSpace: 'nowrap', fontSize: '12px' }}>
+        <td data-label="זמן רישום" style={{ padding: '12px', whiteSpace: 'nowrap', fontSize: '12px' }}>
           {new Date(i.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
         </td>
-        <td style={{ padding: '12px', fontSize: '12px', whiteSpace: 'nowrap' }}>
+        <td data-label="משרד" style={{ padding: '12px', fontSize: '12px', whiteSpace: 'nowrap' }}>
           {getTenantDisplayName(i.tenantId, i.subsystem)}
         </td>
-        <td style={{ padding: '12px', fontSize: '12px' }}>
+        <td data-label="דווח על ידי" style={{ padding: '12px', fontSize: '12px' }}>
           {employeeReporters.length === 0 ? (
             attemptedEmail ? (
               <span style={{ color: '#fca5a5' }} title="אימייל שהוקלד בניסיון התחברות, לפני שהייתה זהות מאומתת">
@@ -207,7 +207,7 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
             </span>
           )}
         </td>
-        <td style={{ padding: '12px' }}>
+        <td data-label="סטטוס" style={{ padding: '12px' }}>
           {resolved ? (
             <span style={{ color: '#4ade80', fontWeight: 'bold' }}>✓ נפתר</span>
           ) : (
@@ -219,7 +219,7 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
             </div>
           )}
         </td>
-        <td style={{ padding: '12px' }}>
+        <td className="card-main" style={{ padding: '12px' }}>
           <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
             {/* כפתור חקירת הסוכן */}
             <button
@@ -301,7 +301,7 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
   return (
     <>
       <div style={{ overflowX: 'auto', background: '#0f172a', borderRadius: '12px', border: '1px solid #1e293b' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', color: '#cbd5e1', fontSize: '13px' }}>
+        <table className="card-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', color: '#cbd5e1', fontSize: '13px' }}>
           <thead>
             <tr style={{ background: '#1e293b', borderBottom: '1px solid #334155' }}>
               <th style={{ padding: '12px' }}>מזהה</th>
@@ -320,7 +320,7 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
           <tbody>
             {incidents.length === 0 ? (
               <tr>
-                <td colSpan={11} style={{ textAlign: 'center', padding: '24px', color: '#90a0b5' }}>
+                <td className="card-main" colSpan={11} style={{ textAlign: 'center', padding: '24px', color: '#90a0b5' }}>
                   אין אירועי תקלות להצגה
                 </td>
               </tr>
@@ -333,7 +333,7 @@ export const IncidentTable: React.FC<Props> = ({ incidents, onResolve }) => {
                 return (
                   <React.Fragment key={`group-${row.key}`}>
                     <tr style={{ borderBottom: '1px solid #1e293b', background: '#1e293b' }}>
-                      <td colSpan={11} style={{ padding: '10px 12px' }}>
+                      <td className="card-main" colSpan={11} style={{ padding: '10px 12px' }}>
                         <button
                           onClick={() => toggleGroup(row.key)}
                           style={{
