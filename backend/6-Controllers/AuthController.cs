@@ -23,17 +23,6 @@ public class AuthController(IAuthService authService) : ControllerBase
         return Ok(result);
     }
 
-    [HttpPost("register")]
-    [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AuthResponseDto>> Register(
-        [FromBody] RegisterRequestDto dto,
-        CancellationToken ct)
-    {
-        var result = await authService.RegisterAsync(dto, ct);
-        return StatusCode(StatusCodes.Status201Created, result);
-    }
-
     // תמיד 204 - בין אם האימייל קיים ובין אם לא (ראו ForgotPasswordAsync) -
     // כדי לא לחשוף לקוח (או תוקף) אילו כתובות רשומות במערכת
     [HttpPost("forgot-password")]

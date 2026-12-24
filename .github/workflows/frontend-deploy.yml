@@ -7,6 +7,9 @@ on:
       - 'frontend/**'
       - '.github/workflows/frontend-deploy.yml'
   pull_request:
+    # closed לא כלול בברירת המחדל. בלעדיו close_pull_request לא רץ אף פעם,
+    # וסביבות ה-preview נשארות עד שהמכסה של Azure מתמלאת וכל PR חדש נכשל
+    types: [opened, synchronize, reopened, closed]
     branches: [main]
     paths:
       - 'frontend/**'
@@ -20,6 +23,7 @@ permissions:
 
 jobs:
   build_and_deploy:
+    if: github.event_name == 'push' || github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

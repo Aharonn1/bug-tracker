@@ -34,10 +34,17 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface RegisterRequest {
+export interface AcceptInvitationRequest {
+  token: string;
   fullName: string;
-  email: string;
   password: string;
+}
+
+export interface Invitation {
+  id: number;
+  email: string;
+  createdAt: string;
+  expiresAt: string;
 }
 
 // GET /api/Users - חוצה-לקוחות, זמין רק ל-SiteAdmin (ה-API מחזיר 403 לכל מי שאינו)

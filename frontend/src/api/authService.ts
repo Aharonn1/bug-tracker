@@ -1,11 +1,10 @@
-import type { AuthResponse, LoginRequest, RegisterRequest } from '../types/auth.types';
-import { DEFAULT_TENANT_ID } from '../utils/tenant';
+import type { AuthResponse, LoginRequest } from '../types/auth.types';
 import { ApiConnectivityError } from './ApiConnectivityError';
 import { send } from './apiClient';
 
 // לא request: לפני התחברות 401 פירושו "סיסמה שגויה", לא "ההתחברות פגה"
-async function postAuth<T>(path: string, body: unknown, failureMessage: string, tenantId?: string): Promise<T> {
-  const { status, ok, data, traceId } = await send(`Auth/${path}`, { method: 'POST', body, tenantId });
+async function postAuth<T>(path: string, body: unknown, failureMessage: string): Promise<T> {
+  const { status, ok, data, traceId } = await send(`Auth/${path}`, { method: 'POST', body });
 
   if (status >= 500) {
     throw new ApiConnectivityError('השרת אינו זמין כרגע (תקלת תשתית/ענן) - נסה שוב בעוד מספר דקות', traceId);
@@ -20,12 +19,6 @@ async function postAuth<T>(path: string, body: unknown, failureMessage: string, 
 export const authService = {
   login(dto: LoginRequest): Promise<AuthResponse> {
     return postAuth('login', dto, 'אימייל או סיסמה שגויים');
-  },
-
-  // לא המשרד האחרון שזכור בדפדפן: נרשם חדש לא שייך אליו רק כי עובד שלו
-  // התחבר פעם באותו מחשב
-  register(dto: RegisterRequest): Promise<AuthResponse> {
-    return postAuth('register', dto, 'כשל בהרשמה למערכת', DEFAULT_TENANT_ID);
   },
 
   // תמיד "מצליח" מבחינת ה-UI, בין אם האימייל קיים ובין אם לא - תואם את

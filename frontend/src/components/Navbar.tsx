@@ -4,7 +4,7 @@ import { UserRole, isAdminOrAbove } from '../types/auth.types';
 import { colors } from '../styles/theme';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
-export type DashboardView = 'incidents' | 'bugs' | 'new-bug' | 'network-diagnostics' | 'about' | 'azure-health' | 'security' | 'offices' | 'login-security' | 'ai-updates';
+export type DashboardView = 'incidents' | 'bugs' | 'new-bug' | 'network-diagnostics' | 'about' | 'azure-health' | 'security' | 'offices' | 'login-security' | 'team' | 'ai-updates';
 
 interface NavbarProps {
   currentView: DashboardView;
@@ -58,13 +58,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
   // מעורבבים יחד באותה רשימה) - כך שהתצוגה ל-SiteAdmin תמיד תואמת בדיוק
   // לסדר המבוקש, וגם משתמש רגיל רואה את תת-הקבוצה שלו (incidents,
   // network-diagnostics, new-bug) באותו יחס-סדר ביניהם
-  const navItems: Array<{ view: DashboardView; label: string; adminOnly: boolean; badge?: React.ReactNode }> = [
+  const navItems: Array<{ view: DashboardView; label: string; adminOnly: boolean; managersOnly?: boolean; badge?: React.ReactNode }> = [
     { view: 'incidents', label: 'ניטור תקלות מערכת', adminOnly: false, badge: <NavCountBadge count={openIncidentsCount} /> },
     { view: 'about', label: 'מה המערכת מזהה?', adminOnly: true },
     { view: 'security', label: 'אבטחה ואמון', adminOnly: true },
     { view: 'login-security', label: 'אבטחת כניסה', adminOnly: true, badge: <NavCountBadge count={blockedIpsCount} /> },
     { view: 'network-diagnostics', label: 'בדיקת רשת', adminOnly: false },
     { view: 'offices', label: 'סקירת משרדים', adminOnly: true, badge: <NavCountBadge count={officesOpenCount} /> },
+    { view: 'team', label: 'הזמנת עובדים', adminOnly: false, managersOnly: true },
     { view: 'new-bug', label: '+ דיווח תקלה חדשה', adminOnly: false },
     { view: 'azure-health', label: 'בריאות תשתית Azure', adminOnly: true },
     { view: 'ai-updates', label: 'חוברת מהנדס AI', adminOnly: true },
@@ -75,7 +76,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
   // זה, חשבון כזה היה רואה גם את שאר טאבי-הניהול שלא רלוונטיים למטרתו
   const visibleNavItems = user.restrictedToAiBooklet
     ? navItems.filter((item) => item.view === 'ai-updates')
-    : navItems.filter((item) => !item.adminOnly || user.role === UserRole.SiteAdmin);
+    : navItems.filter((item) =>
+        (!item.adminOnly || user.role === UserRole.SiteAdmin) &&
+        (!item.managersOnly || isAdminOrAbove(user.role)));
 
   return (
     <header style={{

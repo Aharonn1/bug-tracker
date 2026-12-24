@@ -129,16 +129,6 @@ public class AuthServiceTenantTests
     }
 
     [Fact]
-    public async Task Register_EmailOfAnotherOffice_IsRejected()
-    {
-        await SeedAsync("cohen-gold-law", "right-password");
-        await using var context = CreateContext();
-
-        await Assert.ThrowsAsync<EmailAlreadyExistsException>(() =>
-            CreateService(context).RegisterAsync(new RegisterRequestDto("New", Email, "long-enough-password")));
-    }
-
-    [Fact]
     public async Task ForgotPassword_WorksForAnyOffice()
     {
         await SeedAsync("cohen-gold-law", "right-password");

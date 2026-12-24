@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AuthUser, LoginRequest, RegisterRequest } from '../types/auth.types';
+import type { AuthUser, LoginRequest } from '../types/auth.types';
 import { authService } from '../api/authService';
 import { AUTH_TOKEN_STORAGE_KEY } from '../config';
 import { SESSION_EXPIRED_EVENT } from '../api/sessionGuard';
@@ -14,7 +14,6 @@ interface AuthContextValue {
   error: string | null;
   sessionExpiredMessage: string | null;
   login: (dto: LoginRequest) => Promise<void>;
-  register: (dto: RegisterRequest) => Promise<void>;
   logout: () => void;
 }
 
@@ -52,7 +51,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     queryClient.clear();
   }, [queryClient]);
 
-  // כל שירות API (חוץ מ-login/register) משדר את האירוע הזה כשמקבל 401 -
+  // כל שירות API (חוץ מ-login) משדר את האירוע הזה כשמקבל 401 -
   // מנתק אוטומטית בחזרה למסך login במקום להשאיר את המשתמש מול שגיאות
   // מבלבלות על כל פעולה שהוא מנסה
   useEffect(() => {
@@ -79,23 +78,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  const register = useCallback(async (dto: RegisterRequest) => {
-    setLoading(true);
-    setError(null);
-    setSessionExpiredMessage(null);
-    try {
-      const response = await authService.register(dto);
-      persistSession(response.token, response.user);
-    } catch (err: any) {
-      setError(err.message || 'כשל בהרשמה למערכת');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   return (
-    <AuthContext.Provider value={{ user, loading, error, sessionExpiredMessage, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, error, sessionExpiredMessage, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
