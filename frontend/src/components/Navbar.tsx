@@ -82,7 +82,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
       display: 'flex',
       justifyContent: 'space-between',
       alignItems: 'center',
-      padding: '14px 28px',
+      padding: '14px clamp(12px, 4vw, 28px)',
       backgroundColor: colors.surface,
       borderBottom: `1px solid ${colors.borderSubtle}`,
       boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
@@ -90,7 +90,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
       flexWrap: 'wrap',
       gap: '12px',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{
             width: '12px',
@@ -129,7 +129,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
         )}
       </div>
 
-      <nav style={{ display: 'flex', gap: '8px', backgroundColor: colors.card, padding: '4px', borderRadius: '10px' }}>
+      <nav style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', backgroundColor: colors.card, padding: '4px', borderRadius: '10px' }}>
         {visibleNavItems
           .map((item) => (
             <button
@@ -143,7 +143,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
           ))}
       </nav>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{
             width: '30px',

@@ -138,7 +138,7 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
           השרת במקום לחשב מהרשימה שכבר הגיעה */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '24px' }}>
         <KeyMetricsRow stats={stats} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(280px, 1.4fr)', gap: '16px' }}>
+        <div className="incident-charts">
           <SeverityBreakdownCard
             severityCounts={stats?.severityCounts ?? {}}
             selectedSeverity={selectedSeverity}

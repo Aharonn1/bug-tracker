@@ -128,7 +128,7 @@ const OfficeIncidents: React.FC<{ tenantId: string }> = ({ tenantId }) => {
   return (
     <>
       <div style={{ overflowX: 'auto', background: colors.surface, borderRadius: radius.lg, border: `1px solid ${colors.borderSubtle}` }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', color: colors.textSecondary, fontSize: '12.5px' }}>
+        <table className="card-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', color: colors.textSecondary, fontSize: '12.5px' }}>
           <thead>
             <tr style={{ background: colors.card, borderBottom: `1px solid ${colors.border}` }}>
               <th style={{ padding: '10px 12px' }}>חומרה</th>
@@ -154,7 +154,7 @@ const OfficeIncidents: React.FC<{ tenantId: string }> = ({ tenantId }) => {
                     backgroundColor: idx % 2 === 1 ? colors.surfaceRaised : 'transparent',
                   }}
                 >
-                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                  <td data-label="חומרה" style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
                     <span
                       style={{
                         fontSize: '10.5px',
@@ -168,25 +168,25 @@ const OfficeIncidents: React.FC<{ tenantId: string }> = ({ tenantId }) => {
                       {severity.label}
                     </span>
                   </td>
-                  <td style={{ padding: '10px 12px', fontWeight: 600, color: colors.textPrimary, whiteSpace: 'nowrap' }}>
+                  <td data-label="קוד שגיאה" style={{ padding: '10px 12px', fontWeight: 600, color: colors.textPrimary, whiteSpace: 'nowrap' }}>
                     {incident.errorCode}
                   </td>
-                  <td style={{ padding: '10px 12px', color: colors.textMuted, maxWidth: '360px' }}>
+                  <td className="card-main" style={{ padding: '10px 12px', color: colors.textMuted, maxWidth: '360px' }}>
                     {incident.hebrewDescription}
                   </td>
-                  <td style={{ padding: '10px 12px', color: colors.accentSoft, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  <td data-label="מערכת" style={{ padding: '10px 12px', color: colors.accentSoft, fontWeight: 600, whiteSpace: 'nowrap' }}>
                     {incident.subsystem}
                   </td>
-                  <td style={{ padding: '10px 12px', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
+                  <td data-label="הופעות" style={{ padding: '10px 12px', textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
                     {incident.occurrencesCount}
                   </td>
-                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px', color: colors.textFaint }}>
+                  <td data-label="עדכון אחרון" style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px', color: colors.textFaint }}>
                     {new Date(incident.lastSeenAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                   </td>
-                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px' }}>
+                  <td data-label="דווח ע״י" style={{ padding: '10px 12px', whiteSpace: 'nowrap', fontSize: '11.5px' }}>
                     {employeeReporters.map((r) => r.userName).join(', ') || 'לא ידוע'}
                   </td>
-                  <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                  <td data-label="סטטוס" style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
                     {incident.isResolved ? (
                       <span style={{ color: colors.successSoft, fontWeight: 700, fontSize: '11.5px' }}>✓ נפתרה</span>
                     ) : (
@@ -234,6 +234,7 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
           width: '100%',
           display: 'flex',
           alignItems: 'center',
+          flexWrap: 'wrap',
           justifyContent: 'space-between',
           gap: spacing.md,
           padding: `${spacing.md} ${spacing.lg}`,
