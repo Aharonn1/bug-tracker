@@ -1,0 +1,56 @@
+name: 100 test offices report from separate computers
+
+# כל משרד בדיקה מדווח על תקלה אחת לאתר החי ממחשב נפרד של GitHub, דרך האינטרנט.
+# רק ידנית (Run workflow), ושום דיווח לא נשלח לפני אישור production-db. אישור אחד
+# מספיק לשני ה-jobs שמחכים לו.
+# למחיקת התקלות: "Test offices in the live database" עם delete-reports
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-offices
+
+env:
+  API: https://bugtracker-api-aharon-fuaucng8a3ckhqck.israelcentral-01.azurewebsites.net
+
+jobs:
+  approve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-db
+    outputs:
+      offices: ${{ steps.list.outputs.offices }}
+    steps:
+      - id: list
+        run: echo "offices=$(seq 1 100 | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  send:
+    name: Office ${{ matrix.office }}
+    needs: approve
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        office: ${{ fromJson(needs.approve.outputs.offices) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/test-offices/send-report.sh "${{ matrix.office }}" "${{ github.run_id }}" "$API"
+
+  # רץ במקביל לשליחה וממתין ל-100 הדיווחים, כדי שיספיק אישור אחד
+  count-addresses:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-db
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Count the different addresses
+        uses: azure/sql-action@v2.4
+        with:
+          connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+          path: scripts/test-offices/check-addresses.sql
+          arguments: '-b -v RunId=${{ github.run_id }}'
