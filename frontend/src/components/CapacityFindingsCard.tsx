@@ -1,12 +1,12 @@
 import React from 'react';
 import { colors, radius } from '../styles/theme';
+import { useSqlHealthMetrics } from '../hooks/useSqlHealthMetrics';
+import { describeSqlTier } from '../utils/sqlTier';
 import { Card } from './ui/Card';
 
-// סיכום תמציתי של ממצא הקיבולת - בכוונה בלי מספרים קפואים (% הצלחה, זמני
-// תגובה), כי אלה משתנים מהרצה להרצה (תלוי בעומס הרגעי על Azure, מצב הרשת
-// וכו') - ראו 'בדיקת עומס' למטה למספרים העדכניים בפועל. מה שכן יציב וכדאי
-// לתעד כאן זה העובדות שלא משתנות בין הרצות: אילו tiers, ומה המסקנה
-const ASSESSED_ON = '07.10.2026';
+// סיכום של מה שידוע ומה שלא. בלי תוצאות של הרצות (הן משתנות, ראו 'בדיקת עומס'),
+// ורמת מסד הנתונים נקראת מ-Azure כי טקסט קבוע כבר סתר כאן את ההגדרות
+const ASSESSED_ON = '27.12.2026';
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div style={{ marginBottom: '14px' }}>
@@ -15,7 +15,11 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
   </div>
 );
 
-export const CapacityFindingsCard: React.FC = () => (
+export const CapacityFindingsCard: React.FC = () => {
+  const { metrics, loading } = useSqlHealthMetrics(24);
+  const dtuLimit = metrics?.dtuLimit;
+
+  return (
   <Card
     title="הערכת קיבולת - לעתיד, לא דחוף"
     action={
@@ -39,21 +43,23 @@ export const CapacityFindingsCard: React.FC = () => (
 
     <Section title="תשתית נוכחית">
       <strong>App Service:</strong> Basic B1 (ליבת CPU אחת, בלי תמיכה ב-autoscale בכלל - מגבלת tier, לא הגדרה).{' '}
-      <strong>SQL Database:</strong> Standard S0 (10 DTUs, tier פיתוח/בדיקות).
+      <strong>SQL Database:</strong> {dtuLimit != null ? describeSqlTier(dtuLimit) : loading ? 'טוען...' : 'לא התקבל מ-Azure כרגע'}.
     </Section>
 
-    <Section title="התנהגות תחת עומס">
-      בדיקות עומס חוזרות (100 משתמשים במקביל, גם מול <code>/health</code> שלא נוגע ב-DB בכלל) מראות ירידה עקבית בביצועים - האחוזים המדויקים משתנים מהרצה להרצה, אבל התבנית חוזרת על עצמה בכל פעם, כולל אחרי ימים של מנוחה מלאה. <strong>גם endpoint בלי DB נפגע</strong> - כלומר ה-App Service עצמו (ליבה יחידה) הוא צוואר הבקבוק, לא רק ה-SQL. למספרים העדכניים - ראו "בדיקת עומס" למטה.
+    <Section title="מה ידוע על עומס">
+      עדיין לא ידוע כמה משתמשים אמיתיים האתר מחזיק. "בדיקת עומס" שבהמשך העמוד שולחת הכול מכתובת אחת, והשרת חוסם כתובת ששולחת יותר מ-300 בקשות בדקה. לכן חלק מהכישלונות בה הם הגנה ולא קריסה. שליפת רשימת התקלות כן התגלתה כאיטית כשהרבה בקשות מגיעות יחד.
     </Section>
 
     <Section title="מסקנה">
-      אין סיבה לשדרג כרגע - אלה ה-tiers הזולים ביותר, ומתאימים לשימוש בפועל. <strong>אם</strong> ויגיע הצורך: צריך לשדרג גם App Service (ל-Standard S1+, מאפשר autoscale) וגם SQL ביחד - שדרוג אחד בלבד ישאיר את השני כצוואר בקבוק.
+      אין סיבה לשדרג לפני בדיקה ממחשבים נפרדים, שתראה אם האיטיות היא בשרת, במסד הנתונים או בשאילתה. כל אחת מהן דורשת פתרון אחר.
     </Section>
 
     <Section title="מוכנות הקוד">
-      השדרוג העתידי יהיה רק הגדרות ב-Azure Portal, בלי לגעת בקוד: אימות JWT סטטלס (בלי sticky sessions), connection pool ל-SQL מוגדר בקוד (200, לא תלוי ב-Key Vault), מצבי זיכרון פנימיים כבר thread-safe per-instance, ו-<code>/health</code> כבר מחובר ל-health check האוטומטי של Azure.
+      <strong>שרת חזק יותר</strong> או מסד נתונים חזק יותר: שינוי הגדרה ב-Azure בלבד, בלי קוד.{' '}
+      <strong>כמה שרתים במקביל:</strong> דורש גם שינוי קטן בקוד. העדכונים בזמן אמת, המטמון ומגבלות הקצב נשמרים היום בזיכרון של שרת אחד, ולכן יש לחבר קודם שירות משותף כמו Azure SignalR.
     </Section>
   </Card>
-);
+  );
+};
 
 export default CapacityFindingsCard;

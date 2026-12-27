@@ -9,5 +9,9 @@ public record SqlDiagnosticSummaryDto(
     long BlocksCount,
     long DeadlocksCount,
     long TimeoutsCount,
-    DateTimeOffset GeneratedAt
+    DateTimeOffset GeneratedAt,
+    // מנהל-על בלבד: הודעת שגיאה של SQL יכולה להכיל נתונים של כל משרד
+    List<SqlErrorDto>? Errors = null
 );
+
+public record SqlErrorDto(long? Number, string? Message, long Count, DateTimeOffset? LastSeen);

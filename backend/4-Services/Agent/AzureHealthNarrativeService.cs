@@ -34,7 +34,7 @@ public class AzureHealthNarrativeService(
         {
             var existing = await context.AzureHealthNarratives
                 .FirstOrDefaultAsync(n => n.Year == year && n.Month == month, ct);
-            if (existing is not null)
+            if (existing is not null && IsStillValid(existing.GeneratedAt, year, month, DateTime.UtcNow))
             {
                 logger.LogInformation("[AI Cache] הסבר חודשי הוחזר מה-DB עבור {Year}-{Month} - בלי קריאה חדשה ל-AI", year, month);
                 return new AzureHealthNarrativeDto(existing.Narrative, existing.GeneratedAt);
@@ -84,6 +84,14 @@ public class AzureHealthNarrativeService(
         await context.SaveChangesAsync(ct);
 
         return new AzureHealthNarrativeDto(narrative, generatedAt);
+    }
+
+    // הסבר שנכתב באמצע החודש לא מתאר את כל החודש. אחרי שהחודש נגמר הוא נכתב פעם
+    // אחת ונשמר לתמיד, ועד אז הוא תקף ליממה
+    public static bool IsStillValid(DateTime generatedAt, int year, int month, DateTime now)
+    {
+        var monthEnd = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+        return generatedAt >= monthEnd || (now < monthEnd && now - generatedAt < TimeSpan.FromHours(24));
     }
 
     private static string BuildSummaryText(AzureHealthMonthlyDto data, int year, int month)

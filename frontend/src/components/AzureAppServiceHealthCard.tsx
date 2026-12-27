@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { useAppServiceHealthMetrics } from '../hooks/useAppServiceHealthMetrics';
 import { useHealthNarrative } from '../hooks/useHealthNarrative';
 import { telemetryService } from '../api/telemetryService';
-import { toMetricChartData } from '../utils/metricChartData';
+import { toCountChartData, toMetricChartData } from '../utils/metricChartData';
 import { colors } from '../styles/theme';
 import { Card } from './ui/Card';
 import { ResourceHealthBadge } from './ui/ResourceHealthBadge';
@@ -21,7 +21,7 @@ function appServiceMetricExplain(specific: string, qa: { q: string; a: string }[
     source: 'cloud',
     body: [
       specific,
-      'טכנולוגיה: Azure.Monitor.Query SDK (MetricsQueryClient) - קריאה ישירה ל-Azure Monitor, דגימה כל 5 דקות על חלון 24 השעות האחרונות. אותו מנגנון בדיוק כמו בכרטיס "מגמת בריאות Azure לאורך חודשים" למטה בעמוד, רק בגרנולריות עדינה הרבה יותר (5 דקות לעומת ממוצע יומי).',
+      'טכנולוגיה: Azure.Monitor.Query SDK (MetricsQueryClient) - קריאה ישירה ל-Azure Monitor, דגימה כל 5 דקות על חלון 24 השעות האחרונות. אותו מנגנון בדיוק כמו בכרטיס "מגמת בריאות Azure לאורך חודשים", רק בגרנולריות עדינה הרבה יותר (5 דקות לעומת ממוצע יומי).',
     ],
     qa,
   };
@@ -40,7 +40,7 @@ const MEMORY_PERCENT_EXPLAIN = appServiceMetricExplain(
   ]
 );
 const CPU_TIME_EXPLAIN = appServiceMetricExplain(
-  'זמן CPU מצטבר (בשניות) שהתהליך שלנו צרך בחלון הזמן - מדד גולמי יותר מ-CPU%, בלי נרמול לפי Plan.',
+  'כמה שניות של מעבד התהליך שלנו צרך בכל 5 דקות (סכום). בשרת עם ליבה אחת המקסימום הוא בערך 300 שניות ל-5 דקות.',
   [
     { q: 'למה צריך גם את זה וגם CPU %?', a: 'CPU% הוא יחסי לכל ה-Plan; CPU Time הוא מדד מוחלט רק של התהליך שלנו - שימושי להשוואה בין תקופות בלי תלות במה שעוד רץ על אותו Plan.' },
   ]
@@ -52,13 +52,13 @@ const MEMORY_WORKING_SET_EXPLAIN = appServiceMetricExplain(
   ]
 );
 const REQUESTS_EXPLAIN = appServiceMetricExplain(
-  'מספר בקשות ה-HTTP שהגיעו ל-App Service בחלון הזמן - נספר על ידי Azure עצמו ברמת התשתית, לא על ידי קוד שלנו.',
+  'מספר בקשות ה-HTTP שהגיעו ל-App Service בכל 5 דקות (סכום) - נספר על ידי Azure עצמו ברמת התשתית, לא על ידי קוד שלנו.',
   [
     { q: 'זה כולל גם בקשות שנכשלו?', a: 'כן - זו ספירה גולמית של כל בקשה שהגיעה, בלי קשר להצלחה או כישלון. בקשות שנכשלו עם 5xx נספרות גם במדד הנפרד "שגיאות 5xx".' },
   ]
 );
 const HTTP_5XX_EXPLAIN = appServiceMetricExplain(
-  'מספר התגובות עם קוד שגיאת שרת (5xx) שחזרו בפועל ללקוחות - נמדד על ידי Azure ברמת ה-HTTP, בלי תלות בזה שהקוד שלנו בכלל דיווח על תקרית.',
+  'מספר התגובות עם קוד שגיאת שרת (5xx) שחזרו ללקוחות בכל 5 דקות (סכום) - נמדד על ידי Azure ברמת ה-HTTP, בלי תלות בזה שהקוד שלנו בכלל דיווח על תקרית.',
   [
     { q: 'זה אותו דבר כמו תקריות בטבלת האירועים שלנו?', a: 'לא בהכרח - זו ספירה גולמית של תשובות 5xx ברמת הרשת. ייתכן 5xx שלא נוצרה ממנו תקרית (למשל timeout ברמת התשתית), ולהפך - תקרית שלא נגרמה מ-5xx (למשל שגיאת לקוח).' },
   ]
@@ -72,13 +72,13 @@ const RESPONSE_TIME_24H_EXPLAIN = appServiceMetricExplain(
 const HTTP_QUEUE_LENGTH_EXPLAIN: MetricExplain = {
   source: 'cloud',
   body: [
-    'מספר הבקשות שממתינות בתור כרגע כי כל ה-worker threads של השרת תפוסים - לא אחוז ולא זמן, אלא ספירת בקשות ממתינות ברגע הדגימה.',
-    'זו לרוב ההוכחה הכי ישירה ל"השרת לא מדביק עומס": תור מעל 0 אומר שיש בקשות אמיתיות שמחכות, לא רק ש-CPU/Memory גבוהים.',
+    'המספר הממוצע של בקשות שנאלצו להמתין בתור לפני שטופלו. נמדד ברמת ה-App Service Plan כולו, ולא רק של התהליך שלנו.',
+    'לפי Azure, תור גבוה או תור שהולך וגדל הוא סימן לשרת תחת עומס כבד.',
     'טכנולוגיה: אותו Azure.Monitor.Query SDK (MetricsQueryClient) כמו שאר המדדים בכרטיס הזה - רק שם המדד השונה הוא HttpQueueLength.',
   ],
   qa: [
-    { q: 'אם זה 0 כל הזמן, זה אומר שאין בעיית עומס בכלל?', a: 'כן - אם אין אף בקשה שממתינה ל-worker פנוי, אין בעיית "תפוסה" ברמת ה-App Service. תגובה איטית במקרה כזה כנראה מגיעה ממקום אחר (כמו ה-DB).' },
-    { q: 'איך זה שונה מ-Response Time?', a: 'Response Time מודד כמה זמן לקח לענות לבקשה שכן טופלה. HttpQueueLength מודד כמה בקשות בכלל עדיין מחכות לתור - שני דברים נפרדים שיכולים לקרות גם בלי קשר זה לזה.' },
+    { q: 'אם זה 0 כל הזמן, זה אומר שאין בעיית עומס בכלל?', a: 'לא בהכרח. בקשות שהקוד שלנו מעכב בתור משלו, או שמחכות למסד הנתונים, כבר יצאו מהתור הזה ולא נספרות בו. לכן צריך להסתכל גם על זמן התגובה.' },
+    { q: 'איך זה שונה מ-Response Time?', a: 'Response Time מודד כמה זמן לקח לענות לבקשה שכן טופלה. HttpQueueLength מודד כמה בקשות בכלל חיכו לפני שטופלו - שני דברים נפרדים שיכולים לקרות גם בלי קשר זה לזה.' },
   ],
 };
 
@@ -96,10 +96,10 @@ export const AzureAppServiceHealthCard: React.FC = () => {
   const [narrativeModalOpen, setNarrativeModalOpen] = useState(false);
   const [hasOpenedNarrativeModal, setHasOpenedNarrativeModal] = useState(false);
 
-  const cpuData = useMemo(() => (metrics ? toMetricChartData(metrics.cpuTimeSeconds) : []), [metrics]);
+  const cpuData = useMemo(() => (metrics ? toCountChartData(metrics.cpuTimeSeconds) : []), [metrics]);
   const memoryData = useMemo(() => (metrics ? toMetricChartData(metrics.memoryWorkingSetBytes) : []), [metrics]);
-  const requestsData = useMemo(() => (metrics ? toMetricChartData(metrics.requests) : []), [metrics]);
-  const http5xxData = useMemo(() => (metrics ? toMetricChartData(metrics.http5xx) : []), [metrics]);
+  const requestsData = useMemo(() => (metrics ? toCountChartData(metrics.requests) : []), [metrics]);
+  const http5xxData = useMemo(() => (metrics ? toCountChartData(metrics.http5xx) : []), [metrics]);
   const responseTimeData = useMemo(() => (metrics ? toMetricChartData(metrics.averageResponseTimeSeconds) : []), [metrics]);
   const queueLengthData = useMemo(() => (metrics ? toMetricChartData(metrics.httpQueueLength) : []), [metrics]);
   const cpuPercentData = useMemo(() => (metrics?.cpuPercent ? toMetricChartData(metrics.cpuPercent) : []), [metrics]);
@@ -178,7 +178,7 @@ export const AzureAppServiceHealthCard: React.FC = () => {
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '12px', color: colors.textMuted }}>CPU Time (שניות)</span>
+              <span style={{ fontSize: '12px', color: colors.textMuted }}>CPU Time (שניות, לכל 5 דקות)</span>
               <InfoButton onClick={() => setOpenMetric('cpuTime')} />
             </div>
             <TrendAreaChart data={cpuData} color={colors.accentSoft} />
@@ -192,14 +192,14 @@ export const AzureAppServiceHealthCard: React.FC = () => {
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '12px', color: colors.textMuted }}>בקשות (Requests)</span>
+              <span style={{ fontSize: '12px', color: colors.textMuted }}>בקשות (Requests, לכל 5 דקות)</span>
               <InfoButton onClick={() => setOpenMetric('requests')} />
             </div>
             <TrendAreaChart data={requestsData} color={colors.successSoft} />
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '12px', color: colors.textMuted }}>שגיאות 5xx</span>
+              <span style={{ fontSize: '12px', color: colors.textMuted }}>שגיאות 5xx (לכל 5 דקות)</span>
               <InfoButton onClick={() => setOpenMetric('http5xx')} />
             </div>
             <TrendAreaChart data={http5xxData} color={colors.dangerSoft} />
@@ -223,9 +223,9 @@ export const AzureAppServiceHealthCard: React.FC = () => {
       )}
 
       <div style={{ fontSize: '11px', color: colors.textFaint, marginTop: '14px', lineHeight: 1.6 }}>
-        עלייה חדה ב-CPU/זיכרון יחד עם זמן תגובה גדל היא הסימן הקלאסי ל"האתר לא מחזיק עומס" - שונה לגמרי מתקלת DB, ודורש פתרון אחר (scale up/out של ה-App Service, לא של ה-SQL).
+        עלייה חדה ב-CPU/זיכרון יחד עם זמן תגובה גדל היא סימן לעומס על השרת עצמו. אם זמן התגובה גדל אבל ה-CPU נשאר נמוך, כדאי לבדוק קודם את מסד הנתונים.
         <br />
-        <strong>אורך תור HTTP מעל 0</strong> הוא ההוכחה הישירה ביותר: זה אומר שיש בקשות שממתינות כי אין worker thread פנוי לטפל בהן - בדיוק מה שבדיקת העומס מול /health (בלי DB בכלל) חשפה.
+        <strong>אורך תור HTTP שהולך וגדל</strong> אומר שבקשות מחכות לפני שהשרת מתחיל לטפל בהן.
       </div>
 
       {openMetric === 'cpuPercent' && (

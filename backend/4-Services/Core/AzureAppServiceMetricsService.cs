@@ -1,4 +1,5 @@
 using Azure.Monitor.Query;
+using Azure.Monitor.Query.Models;
 using MyBackendApi.Models.DTOs.Telemetry;
 
 namespace MyBackendApi.Services.Core;
@@ -15,95 +16,63 @@ public class AzureAppServiceMetricsService(IConfiguration configuration, AzureRe
     // backend-cpu-high-alert/backend-memory-high-alert שמוגדרים על אותו משאב
     private readonly string? _planResourceId = configuration["Monitoring:AppServicePlanResourceId"];
 
-    // HttpQueueLength הוא המדד הכי ישיר למצב שגילינו בבדיקת העומס - כמה
-    // בקשות ממתינות בתור כי אין worker thread פנוי לטפל בהן, בלי קשר ל-DB בכלל
-    private static readonly string[] MetricNames = ["CpuTime", "MemoryWorkingSet", "Requests", "Http5xx", "AverageResponseTime", "HttpQueueLength"];
-    private static readonly string[] PlanMetricNames = ["CpuPercentage", "MemoryPercentage"];
+    // לפי תיעוד Azure: CpuTime/Requests/Http5xx נתמכים רק כסכום, והשאר רק כממוצע
+    private static readonly string[] AverageMetricNames = ["MemoryWorkingSet", "AverageResponseTime"];
+    private static readonly string[] TotalMetricNames = ["CpuTime", "Requests", "Http5xx"];
+    // HttpQueueLength קיים רק ברמת ה-Plan. כששאלו עליו את ה-site הוא תמיד חזר ריק
+    private static readonly string[] PlanMetricNames = ["CpuPercentage", "MemoryPercentage", "HttpQueueLength"];
 
     public async Task<AppServiceHealthMetricsDto?> GetAppServiceHealthAsync(TimeSpan window, CancellationToken ct = default)
     {
-        var metrics = await reader.QueryAsync(_resourceId, MetricNames, window, ct);
+        var metrics = await GetMetricsAsync(new QueryTimeRange(window), AzureResourceMetricsReader.LiveGranularity, ct);
         if (metrics is null) return null;
 
         // תוספת, לא הליבה של הכרטיס - כשל כאן לא אמור להפיל את הצגת המדדים
         // העיקריים (שכבר נשלפו בהצלחה למעלה), רק להישאר null ולהתלונן בלוג
-        ResourceHealthStatusDto? resourceHealth = null;
         try
         {
-            resourceHealth = await healthReader.GetAvailabilityAsync(_resourceId, ct);
+            return metrics with { ResourceHealth = await healthReader.GetAvailabilityAsync(_resourceId, ct) };
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "לא ניתן היה לקבל Resource Health עבור ה-App Service - ממשיכים בלי זה");
+            return metrics;
         }
-
-        List<MetricPointDto>? cpuPercent = null;
-        List<MetricPointDto>? memoryPercent = null;
-        try
-        {
-            var planMetrics = await reader.QueryAsync(_planResourceId, PlanMetricNames, window, ct);
-            if (planMetrics is not null)
-            {
-                cpuPercent = planMetrics["CpuPercentage"];
-                memoryPercent = planMetrics["MemoryPercentage"];
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "לא ניתן היה לקבל CPU%/Memory% ברמת ה-App Service Plan - ממשיכים בלי זה");
-        }
-
-        return new AppServiceHealthMetricsDto(
-            CpuTimeSeconds: metrics["CpuTime"],
-            MemoryWorkingSetBytes: metrics["MemoryWorkingSet"],
-            Requests: metrics["Requests"],
-            Http5xx: metrics["Http5xx"],
-            AverageResponseTimeSeconds: metrics["AverageResponseTime"],
-            HttpQueueLength: metrics["HttpQueueLength"],
-            GeneratedAt: DateTimeOffset.UtcNow,
-            ResourceHealth: resourceHealth,
-            CpuPercent: cpuPercent,
-            MemoryPercent: memoryPercent
-        );
     }
 
     // למגמה חודשית: גרנולריות יומית, בלי ResourceHealth (תמיד "עכשיו", לא
     // רלוונטי לעבר). Azure Monitor Metrics שומר מדדים גולמיים 93 יום בלבד
     // (מגבלת פלטפורמה קבועה, לא ניתנת להארכה) - חודש ישן יותר יחזור ריק,
     // וזה מצופה, לא תקלה
-    public async Task<AppServiceHealthMetricsDto?> GetAppServiceHealthForRangeAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken ct = default)
-    {
-        var timeRange = new QueryTimeRange(start, end);
-        var metrics = await reader.QueryAsync(_resourceId, MetricNames, timeRange, TimeSpan.FromDays(1), ct);
-        if (metrics is null) return null;
+    public Task<AppServiceHealthMetricsDto?> GetAppServiceHealthForRangeAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken ct = default) =>
+        GetMetricsAsync(new QueryTimeRange(start, end), TimeSpan.FromDays(1), ct);
 
-        List<MetricPointDto>? cpuPercent = null;
-        List<MetricPointDto>? memoryPercent = null;
+    private async Task<AppServiceHealthMetricsDto?> GetMetricsAsync(QueryTimeRange timeRange, TimeSpan granularity, CancellationToken ct)
+    {
+        var averages = await reader.QueryAsync(_resourceId, AverageMetricNames, timeRange, granularity, ct);
+        var totals = await reader.QueryAsync(_resourceId, TotalMetricNames, timeRange, granularity, ct, MetricAggregationType.Total);
+        if (averages is null || totals is null) return null;
+
+        Dictionary<string, List<MetricPointDto>>? planMetrics = null;
         try
         {
-            var planMetrics = await reader.QueryAsync(_planResourceId, PlanMetricNames, timeRange, TimeSpan.FromDays(1), ct);
-            if (planMetrics is not null)
-            {
-                cpuPercent = planMetrics["CpuPercentage"];
-                memoryPercent = planMetrics["MemoryPercentage"];
-            }
+            planMetrics = await reader.QueryAsync(_planResourceId, PlanMetricNames, timeRange, granularity, ct);
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "לא ניתן היה לקבל CPU%/Memory% חודשי ברמת ה-App Service Plan - ממשיכים בלי זה");
+            logger.LogWarning(ex, "לא ניתן היה לקבל CPU%/Memory%/תור ברמת ה-App Service Plan - ממשיכים בלי זה");
         }
 
         return new AppServiceHealthMetricsDto(
-            CpuTimeSeconds: metrics["CpuTime"],
-            MemoryWorkingSetBytes: metrics["MemoryWorkingSet"],
-            Requests: metrics["Requests"],
-            Http5xx: metrics["Http5xx"],
-            AverageResponseTimeSeconds: metrics["AverageResponseTime"],
-            HttpQueueLength: metrics["HttpQueueLength"],
+            CpuTimeSeconds: totals["CpuTime"],
+            MemoryWorkingSetBytes: averages["MemoryWorkingSet"],
+            Requests: totals["Requests"],
+            Http5xx: totals["Http5xx"],
+            AverageResponseTimeSeconds: averages["AverageResponseTime"],
+            HttpQueueLength: planMetrics?["HttpQueueLength"] ?? [],
             GeneratedAt: DateTimeOffset.UtcNow,
-            ResourceHealth: null,
-            CpuPercent: cpuPercent,
-            MemoryPercent: memoryPercent
+            CpuPercent: planMetrics?["CpuPercentage"],
+            MemoryPercent: planMetrics?["MemoryPercentage"]
         );
     }
 }

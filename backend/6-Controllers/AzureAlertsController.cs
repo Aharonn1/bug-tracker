@@ -53,6 +53,13 @@ public class AzureAlertsController(
         using var reader = new StreamReader(Request.Body);
         var body = await reader.ReadToEndAsync(ct);
 
+        // Azure שולח הודעה נוספת כשהבעיה נגמרת. בלי הסינון כל התרעה נספרה פעמיים
+        // במגמה החודשית, ונפתחה תקרית על משהו שכבר הסתדר
+        if (IsResolvedNotification(body))
+        {
+            return Accepted();
+        }
+
         var (summary, alertType) = ParseAlert(body);
 
         await queue.QueueIncidentAsync(new CreateIncidentDto(
@@ -87,6 +94,22 @@ public class AzureAlertsController(
         }
 
         return Accepted();
+    }
+
+    private static bool IsResolvedNotification(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("essentials", out var essentials) && essentials.ValueKind == JsonValueKind.Object
+                && string.Equals(GetString(essentials, "monitorCondition"), "Resolved", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool ConstantTimeEquals(string? actual, string expected)

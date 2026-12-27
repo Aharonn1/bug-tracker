@@ -11,6 +11,9 @@ namespace MyBackendApi.Services.Core;
 // ו-AzureAppServiceMetricsService כדי לא לכפול את לוגיקת ההתחברות וה-credential
 public class AzureResourceMetricsReader
 {
+    // כל נקודה בגרפים של 24 השעות מייצגת 5 דקות
+    public static readonly TimeSpan LiveGranularity = TimeSpan.FromMinutes(5);
+
     private readonly MetricsQueryClient? _client;
     private readonly ILogger<AzureResourceMetricsReader> _logger;
 
@@ -34,7 +37,7 @@ public class AzureResourceMetricsReader
         IReadOnlyList<string> metricNames,
         TimeSpan window,
         CancellationToken ct = default) =>
-        QueryAsync(resourceId, metricNames, new QueryTimeRange(window), TimeSpan.FromMinutes(5), ct);
+        QueryAsync(resourceId, metricNames, new QueryTimeRange(window), LiveGranularity, ct);
 
     // גרסה עם טווח/גרנולריות מפורשים - משמשת למגמה חודשית (DateTimeOffset
     // קבוע, לא "X שעות אחורה מעכשיו"), עם גרנולריות יומית כדי לא להחזיר
@@ -44,8 +47,12 @@ public class AzureResourceMetricsReader
         IReadOnlyList<string> metricNames,
         QueryTimeRange timeRange,
         TimeSpan granularity,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        // מדדים שסופרים (בקשות, שגיאות, שניות מעבד) חייבים Total. Average שלהם הוא
+        // הסכום חלקי מספר הדגימות, ולכן "בקשות" נראה כ-1 גם כשהיו מאות
+        MetricAggregationType? aggregation = null)
     {
+        var aggregationType = aggregation ?? MetricAggregationType.Average;
         if (_client is null || string.IsNullOrEmpty(resourceId))
         {
             _logger.LogWarning("Azure Monitor לא מוגדר - חסרים פרטי התחברות (Monitoring:TenantId/ClientId/ClientSecret) או מזהה משאב");
@@ -57,12 +64,12 @@ public class AzureResourceMetricsReader
             TimeRange = timeRange,
             Granularity = granularity,
         };
-        options.Aggregations.Add(MetricAggregationType.Average);
+        options.Aggregations.Add(aggregationType);
 
         try
         {
             var response = await _client.QueryResourceAsync(resourceId, metricNames, options, ct);
-            return Extract(response.Value.Metrics, metricNames);
+            return Extract(response.Value.Metrics, metricNames, aggregationType);
         }
         catch (Exception ex)
         {
@@ -81,7 +88,7 @@ public class AzureResourceMetricsReader
                 try
                 {
                     var single = await _client.QueryResourceAsync(resourceId, [metricName], options, ct);
-                    var extracted = Extract(single.Value.Metrics, [metricName]);
+                    var extracted = Extract(single.Value.Metrics, [metricName], aggregationType);
                     result[metricName] = extracted[metricName];
                     anySucceeded = true;
                 }
@@ -107,7 +114,8 @@ public class AzureResourceMetricsReader
         }
     }
 
-    private static Dictionary<string, List<MetricPointDto>> Extract(IReadOnlyList<MetricResult> metrics, IReadOnlyList<string> metricNames)
+    public static Dictionary<string, List<MetricPointDto>> Extract(
+        IReadOnlyList<MetricResult> metrics, IReadOnlyList<string> metricNames, MetricAggregationType aggregation)
     {
         var result = new Dictionary<string, List<MetricPointDto>>();
         foreach (var metricName in metricNames)
@@ -117,7 +125,7 @@ public class AzureResourceMetricsReader
                 ? []
                 : metric.TimeSeries
                     .SelectMany(ts => ts.Values)
-                    .Select(v => new MetricPointDto(v.TimeStamp, v.Average))
+                    .Select(v => new MetricPointDto(v.TimeStamp, aggregation == MetricAggregationType.Total ? v.Total : v.Average))
                     .OrderBy(p => p.Timestamp)
                     .ToList();
         }

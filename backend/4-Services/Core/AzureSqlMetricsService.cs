@@ -15,6 +15,8 @@ public class AzureSqlMetricsService(IConfiguration configuration, AzureResourceM
     private readonly LogsQueryClient? _logsClient = BuildLogsClient(configuration);
 
     private static readonly string[] MetricNames = ["dtu_consumption_percent", "workers_percent", "sessions_percent"];
+    // כמה DTU הוקצו בפועל (5 = Basic, 10 = S0), כדי לא לרשום את הרמה ידנית בטקסט
+    private static readonly string[] LimitMetricNames = ["dtu_limit"];
 
     // אירועים נקודתיים (לא אחוזי ניצול) - Deadlocks/Blocks/Errors/Timeouts.
     // דורשים Diagnostic Setting פעיל על משאב ה-SQL שמזרים לקטגוריות האלה
@@ -24,6 +26,15 @@ public class AzureSqlMetricsService(IConfiguration configuration, AzureResourceM
         AzureDiagnostics
         | where ResourceProvider == ""MICROSOFT.SQL"" and Category in (""Errors"", ""Blocks"", ""Deadlocks"", ""Timeouts"")
         | summarize Count = count() by Category";
+
+    // מה היו השגיאות שנספרו. column_ifexists כי ב-AzureDiagnostics עמודה נוצרת רק
+    // כשמגיע הלוג הראשון שמשתמש בה, ובלעדיו השאילתה כולה נכשלת
+    private const string ErrorsQuery = @"
+        AzureDiagnostics
+        | where ResourceProvider == ""MICROSOFT.SQL"" and Category == ""Errors""
+        | extend Number = tolong(column_ifexists(""error_number_d"", real(null))), Text = tostring(column_ifexists(""Message"", """"))
+        | summarize Count = count(), LastSeen = max(TimeGenerated) by Number, Text
+        | top 10 by Count";
 
     private static LogsQueryClient? BuildLogsClient(IConfiguration configuration)
     {
@@ -67,13 +78,37 @@ public class AzureSqlMetricsService(IConfiguration configuration, AzureResourceM
             logger.LogWarning(ex, "לא ניתן היה לקבל אבחוני SQL (Deadlocks/Blocks/Errors/Timeouts) מ-Log Analytics - ממשיכים בלי זה");
         }
 
+        if (diagnosticSummary is { ErrorsCount: > 0 })
+        {
+            try
+            {
+                diagnosticSummary = diagnosticSummary with { Errors = await GetErrorsAsync(new QueryTimeRange(window), ct) };
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "לא ניתן היה לקבל את פירוט שגיאות ה-SQL מ-Log Analytics - מוצגת רק הספירה");
+            }
+        }
+
+        double? dtuLimit = null;
+        try
+        {
+            var limits = await reader.QueryAsync(_resourceId, LimitMetricNames, window, ct);
+            dtuLimit = limits?["dtu_limit"].LastOrDefault(p => p.Value.HasValue)?.Value;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "לא ניתן היה לקבל את תקרת ה-DTU של מסד הנתונים - ממשיכים בלי זה");
+        }
+
         return new SqlHealthMetricsDto(
             DtuPercent: metrics["dtu_consumption_percent"],
             WorkersPercent: metrics["workers_percent"],
             SessionsPercent: metrics["sessions_percent"],
             GeneratedAt: DateTimeOffset.UtcNow,
             ResourceHealth: resourceHealth,
-            DiagnosticSummary: diagnosticSummary
+            DiagnosticSummary: diagnosticSummary,
+            DtuLimit: dtuLimit
         );
     }
 
@@ -105,6 +140,14 @@ public class AzureSqlMetricsService(IConfiguration configuration, AzureResourceM
             ResourceHealth: null,
             DiagnosticSummary: diagnosticSummary
         );
+    }
+
+    private async Task<List<SqlErrorDto>> GetErrorsAsync(QueryTimeRange timeRange, CancellationToken ct)
+    {
+        var response = await _logsClient!.QueryWorkspaceAsync(_workspaceId, ErrorsQuery, timeRange, cancellationToken: ct);
+        return response.Value.Table.Rows
+            .Select(row => new SqlErrorDto(row.GetInt64("Number"), row.GetString("Text"), row.GetInt64("Count") ?? 0, row.GetDateTimeOffset("LastSeen")))
+            .ToList();
     }
 
     private async Task<SqlDiagnosticSummaryDto?> GetDiagnosticSummaryAsync(QueryTimeRange timeRange, CancellationToken ct)

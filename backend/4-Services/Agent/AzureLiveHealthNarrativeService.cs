@@ -29,8 +29,8 @@ public class AzureLiveHealthNarrativeService(
             .AppendLine(MetricSummaryText.DescribeMetric("זיכרון", data.MemoryPercent, "%"))
             .AppendLine(MetricSummaryText.DescribeMetric("זמן תגובה ממוצע", data.AverageResponseTimeSeconds, " שניות"))
             .AppendLine(MetricSummaryText.DescribeMetric("אורך תור HTTP", data.HttpQueueLength, ""))
-            .AppendLine(MetricSummaryText.DescribeMetric("בקשות (Requests)", data.Requests, ""))
-            .AppendLine(MetricSummaryText.DescribeMetric("שגיאות 5xx", data.Http5xx, ""))
+            .AppendLine(MetricSummaryText.DescribeTotal("בקשות (Requests)", data.Requests))
+            .AppendLine(MetricSummaryText.DescribeTotal("שגיאות 5xx", data.Http5xx))
             .AppendLine(data.ResourceHealth is { } rh
                 ? $"סטטוס Resource Health: {rh.AvailabilityState}{(rh.Summary is null ? "" : $" - {rh.Summary}")}"
                 : "Resource Health: לא זמין")

@@ -71,6 +71,15 @@ export interface SqlDiagnosticSummaryDto {
   deadlocksCount: number;
   timeoutsCount: number;
   generatedAt: string;
+  // null למי שאינו מנהל-על, או כשאין שגיאות
+  errors: SqlErrorDto[] | null;
+}
+
+export interface SqlErrorDto {
+  number: number | null;
+  message: string | null;
+  count: number;
+  lastSeen: string | null;
 }
 
 export interface SqlHealthMetricsDto {
@@ -80,6 +89,7 @@ export interface SqlHealthMetricsDto {
   generatedAt: string;
   resourceHealth: ResourceHealthStatusDto | null;
   diagnosticSummary: SqlDiagnosticSummaryDto | null;
+  dtuLimit: number | null;
 }
 
 export interface AppServiceHealthMetricsDto {
