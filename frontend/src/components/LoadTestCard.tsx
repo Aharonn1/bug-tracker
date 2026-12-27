@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { API_BASE_URL, tenantHeaders } from '../config';
 import { colors, radius } from '../styles/theme';
+import { loadTestVerdict, successRate as rateOf, type LoadTestCounts, type LoadTestTarget } from '../utils/loadTestVerdict';
 import { Card } from './ui/Card';
 import { InfoButton } from './ui/InfoButton';
 import { MetricInfoModal, type MetricExplain } from './ui/MetricInfoModal';
@@ -8,16 +9,17 @@ import { MetricInfoModal, type MetricExplain } from './ui/MetricInfoModal';
 const LOAD_TEST_EXPLAIN: MetricExplain = {
   source: 'backend',
   body: [
-    'הלולאה עצמה רצה בדפדפן שלך, לא בשרת: 100 "משתמשים" וירטואליים, כל אחד בלולאה נפרדת ששולחת בקשת GET אמיתית (עם הטוקן המחובר שלך), מחכה לתשובה (או ל-timeout של 8 שניות), ומיד שולחת את הבאה - שוב ושוב, במשך כל 30 השניות. "סה״כ בקשות" הוא הסכום של כל הבקשות האלה מכל 100 הלולאות יחד, לא 100 בדיוק.',
-    'שתי הבדיקות עוברות קודם באותו צינור בדיוק ב-App Service: HTTPS, CORS, ואותו Rate Limiter גלובלי (מגביל כמות בקשות-מקבילות לכל האתר; מעבר למכסה נכנסות לתור קצר, ומעבר לתור מקבלות 503) - זהה לשתי הבדיקות, אז הוא לא ה"הבדל" ביניהן.',
-    '/health ("בלי DB") הוא endpoint מובנה של ASP.NET Core, בלי אימות Token - אבל לא "בלי DB" לגמרי: הוא כן פותח חיבור אמיתי ל-Azure SQL כדי לוודא שהוא זמין (CanConnectAsync), רק בלי להריץ שאילתה עסקית אמיתית על טבלת התקריות.',
-    '/api/Incidents ("עם DB") עובר קודם אימות Token מלא + זיהוי הלקוח (Tenant), ואז מריץ בפועל 2-3 שאילתות נפרדות מול SQL לכל בקשה בודדת: ספירת סה"כ תקריות, שליפת העמוד הנוכחי עם join לדיווחים ולפרטים, ושליפת היסטוריית דיפלויים - כולן קריאה-בלבד, אבל עם joins, לא שאילתה בודדת וקלה.',
-    'בדיוק בגלל זה כדאי להריץ את שתיהן ולהשוות: אם גם /health (שלא נוגע בעסק בכלל) נכשל תחת עומס, הבעיה היא ב-App Service עצמו (ליבת CPU יחידה, בלי autoscale) - לא רק ב-SQL. אם רק /api/Incidents נכשל, זה מצביע יותר על התקרה הנמוכה של ה-SQL (Standard S0, 10 DTU).',
+    'הבדיקה רצה בדפדפן שלך: 100 "משתמשים" וירטואליים, שכל אחד שולח בקשה אמיתית (עם החיבור שלך לאתר), מחכה לתשובה עד 8 שניות, ומיד שולח את הבאה, במשך 30 שניות. "סה״כ בקשות" הוא הסכום של כולם יחד.',
+    'כל הבקשות יוצאות מכתובת אינטרנט אחת. השרת מקבל עד 300 בקשות בדקה מכל כתובת, ומגביל גם כמה בקשות מטופלות בו-זמנית. מעבר לזה הוא עונה 429, "נחסמו בהגנה". זו הגנה מכוונת ולא תקלה.',
+    'הדפדפן עצמו יכול לעכב בקשות לפני שהן יוצאות, כי הוא מגביל כמה חיבורים פתוחים לאותו שרת. לכן זמני התגובה כאן יכולים להיות גבוהים ממה שמשתמש יחיד מרגיש.',
+    'בקשה קלה (/health): בלי התחברות. השרת רק מוודא שאפשר להתחבר למסד הנתונים, ולא שולף ממנו מידע.',
+    'רשימת התקלות (/api/Incidents): בודקת התחברות והרשאות ומריצה 3 שאילתות: ספירת התקלות, שליפת העמוד עם הפרטים והמדווחים, והיסטוריית עדכוני הגרסה.',
   ],
   qa: [
-    { q: 'האם /health זו בדיקה שלא נוגעת ב-DB בכלל?', a: 'כמעט - היא כן פותחת חיבור אמיתי ל-Azure SQL כדי לבדוק שהוא זמין, רק בלי להריץ שאילתה עסקית אמיתית על טבלת התקריות.' },
-    { q: 'האם שתי הבדיקות מוגבלות באותו Rate Limiter?', a: 'כן, בדיוק אותו - המגבלה הגלובלית על כמות בקשות מקבילות לכל האתר זהה לשתי הבדיקות, אז היא לא ההבדל ביניהן.' },
-    { q: 'למה בכלל להריץ שתי בדיקות נפרדות ולא רק אחת?', a: 'כדי לבודד את מקור הבעיה: אם גם /health נכשל, זו בעיה ב-App Service עצמו; אם רק /api/Incidents נכשל, זו בעיה ב-SQL.' },
+    { q: 'למה בדיוק 300 הצליחו?', a: 'זו המכסה לדקה לכתובת אחת. כל השאר נחסמו בכוונה.' },
+    { q: 'למה להריץ את שתיהן?', a: 'אם הבקשה הקלה מהירה ורשימת התקלות איטית, ההאטה היא בשליפת הרשימה. אם שתיהן איטיות, היא בשרת, בחיבור למסד או ברשת.' },
+    { q: 'למה לחכות דקה בין הבדיקות?', a: 'המכסה של 300 בקשות משותפת לשתיהן ולגלישה הרגילה שלך באתר. בלי המתנה, הבדיקה השנייה תיחסם כמעט מיד.' },
+    { q: 'זה אומר כמה משתמשים אמיתיים האתר מחזיק?', a: 'לא. משתמשים אמיתיים באים מכתובות שונות ולוחצים פעם בכמה שניות. בשביל זה צריך בדיקה ממחשבים נפרדים.' },
   ],
 };
 
@@ -25,26 +27,17 @@ const CONCURRENCY = 100;
 const DURATION_MS = 30_000;
 const TIMEOUT_MS = 8_000;
 
-// שני יעדים לבידוד הבעיה: /api/Incidents נוגע ב-DB, /health לא נוגע בכלל
-// (endpoint קליל, בלי אימות, בלי שאילתה) - אם גם הוא נכשל תחת עומס, הבעיה
-// היא ב-App Service עצמו ולא רק ב-SQL
-const TARGETS = {
-  withDb: { label: 'עם DB (/api/Incidents)', path: '/api/Incidents' },
-  withoutDb: { label: 'בלי DB (/health)', path: '/health' },
-} as const;
+const TARGETS: Record<LoadTestTarget, { label: string; path: string }> = {
+  incidents: { label: 'רשימת התקלות', path: '/api/Incidents' },
+  light: { label: 'בקשה קלה', path: '/health' },
+};
 
-type TargetKey = keyof typeof TARGETS;
-
-interface Stats {
-  total: number;
-  success: number;
-  failed: number;
-  timedOut: number;
-  latencies: number[];
+interface Stats extends LoadTestCounts {
+  latencies: number[]; // רק של בקשות שהצליחו: חסימה חוזרת מיד והייתה מורידה את הממוצע
 }
 
 function emptyStats(): Stats {
-  return { total: 0, success: 0, failed: 0, timedOut: 0, latencies: [] };
+  return { total: 0, success: 0, blocked: 0, timedOut: 0, otherFailed: 0, latencies: [] };
 }
 
 function percentile(sorted: number[], p: number): number | null {
@@ -57,8 +50,8 @@ function percentile(sorted: number[], p: number): number | null {
 // באמצעות הטוקן המחובר שלו עצמו. התוצאות מוצגות באתר במקום רק בטרמינל -
 // כדי שאפשר יהיה לראות בעין מה קורה לזמני התגובה תחת עומס אמיתי
 export const LoadTestCard: React.FC = () => {
-  const [target, setTarget] = useState<TargetKey>('withDb');
-  const [lastTarget, setLastTarget] = useState<TargetKey | null>(null);
+  const [target, setTarget] = useState<LoadTestTarget>('incidents');
+  const [lastTarget, setLastTarget] = useState<LoadTestTarget | null>(null);
   const [running, setRunning] = useState(false);
   const [stats, setStats] = useState<Stats>(emptyStats());
   const [finished, setFinished] = useState(false);
@@ -92,13 +85,17 @@ export const LoadTestCard: React.FC = () => {
         const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
         try {
           const res = await fetch(targetUrl, { headers: tenantHeaders({ Accept: 'application/json' }), signal: controller.signal });
-          const elapsed = performance.now() - start;
-          statsRef.current.latencies.push(elapsed);
-          if (res.ok) statsRef.current.success++; else statsRef.current.failed++;
+          if (res.ok) {
+            statsRef.current.success++;
+            statsRef.current.latencies.push(performance.now() - start);
+          } else if (res.status === 429) {
+            statsRef.current.blocked++;
+          } else {
+            statsRef.current.otherFailed++;
+          }
         } catch (err: any) {
-          statsRef.current.latencies.push(performance.now() - start);
-          statsRef.current.failed++;
           if (err?.name === 'AbortError') statsRef.current.timedOut++;
+          else statsRef.current.otherFailed++;
         } finally {
           clearTimeout(timeoutId);
         }
@@ -117,7 +114,8 @@ export const LoadTestCard: React.FC = () => {
   const sorted = [...stats.latencies].sort((a, b) => a - b);
   const avg = sorted.length > 0 ? sorted.reduce((s, v) => s + v, 0) / sorted.length : null;
   const p95 = percentile(sorted, 0.95);
-  const successRate = stats.total > 0 ? (stats.success / stats.total) * 100 : null;
+  const successRate = rateOf(stats);
+  const verdict = finished && lastTarget ? loadTestVerdict(lastTarget, stats) : null;
 
   return (
     <Card
@@ -145,12 +143,12 @@ export const LoadTestCard: React.FC = () => {
       }
     >
       <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: colors.textFaint }}>
-        שולח {CONCURRENCY} בקשות GET במקביל (קריאה בלבד, בלי כתיבה ל-DB) דרך הדפדפן שלך עצמו, במשך {DURATION_MS / 1000} שניות - כדי לראות בפועל מה קורה לזמני התגובה תחת עומס. בקשה שלא ענתה תוך {TIMEOUT_MS / 1000} שניות נספרת כ"נכשלה" (גם אם היא הייתה עונה בסוף) - כי משתמש אמיתי לא מחכה ככה.
+        שולח {CONCURRENCY} בקשות GET במקביל (קריאה בלבד, בלי כתיבה ל-DB) דרך הדפדפן שלך עצמו, במשך {DURATION_MS / 1000} שניות - כדי לראות בפועל מה קורה לזמני התגובה תחת עומס. הכול יוצא מכתובת אחת, ולכן מעבר ל-300 בקשות בדקה השרת חוסם בכוונה. חכו דקה בין בדיקה לבדיקה.
       </p>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
         <span style={{ fontSize: '12px', color: colors.textMuted }}>יעד הבדיקה:</span>
-        {(Object.keys(TARGETS) as TargetKey[]).map((key) => (
+        {(Object.keys(TARGETS) as LoadTestTarget[]).map((key) => (
           <button
             key={key}
             onClick={() => setTarget(key)}
@@ -181,38 +179,33 @@ export const LoadTestCard: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
           <StatBox label="סה״כ בקשות" value={stats.total} />
           <StatBox label="הצליחו" value={stats.success} color={colors.successSoft} />
+          <StatBox label="נחסמו בהגנה (429)" value={stats.blocked} color={stats.blocked > 0 ? colors.warningSoft : colors.textMuted} />
+          <StatBox label={`לא נענו תוך ${TIMEOUT_MS / 1000} שניות`} value={stats.timedOut} color={stats.timedOut > 0 ? colors.dangerSoft : colors.textMuted} />
+          <StatBox label="שגיאה אחרת" value={stats.otherFailed} color={stats.otherFailed > 0 ? colors.dangerSoft : colors.textMuted} />
           <StatBox
-            label="נכשלו"
-            value={stats.timedOut > 0 ? `${stats.failed} (מתוכן ${stats.timedOut} timeout)` : stats.failed}
-            color={stats.failed > 0 ? colors.dangerSoft : colors.textMuted}
-          />
-          <StatBox
-            label="אחוז הצלחה"
+            label="אחוז הצלחה (בלי החסומות)"
             value={successRate !== null ? `${successRate.toFixed(0)}%` : '—'}
-            color={successRate !== null && successRate < 70 ? colors.dangerSoft : colors.successSoft}
+            color={successRate === null ? colors.textMuted : successRate < 70 ? colors.dangerSoft : colors.successSoft}
           />
-          <StatBox label="זמן תגובה ממוצע" value={avg !== null ? `${avg.toFixed(0)}ms` : '—'} />
-          <StatBox label="זמן תגובה P95" value={p95 !== null ? `${p95.toFixed(0)}ms` : '—'} />
+          <StatBox label="זמן תגובה ממוצע (שהצליחו)" value={avg !== null ? `${avg.toFixed(0)}ms` : '—'} />
+          <StatBox label="זמן תגובה P95 (שהצליחו)" value={p95 !== null ? `${p95.toFixed(0)}ms` : '—'} />
         </div>
       )}
 
-      {finished && successRate !== null && successRate < 70 && (
+      {verdict && (
         <div
           style={{
             marginTop: '14px',
             padding: '10px 12px',
-            backgroundColor: colors.dangerBg,
-            border: `1px solid ${colors.dangerBorder}`,
+            backgroundColor: verdict.ok ? colors.successBg : colors.dangerBg,
+            border: `1px solid ${verdict.ok ? colors.success : colors.dangerBorder}`,
             borderRadius: radius.md,
-            color: colors.dangerSoft,
+            color: verdict.ok ? colors.successSoft : colors.dangerSoft,
             fontSize: '12px',
             lineHeight: 1.6,
           }}
         >
-          ⚠ רוב הבקשות נכשלו תחת העומס הזה.{' '}
-          {lastTarget === 'withoutDb'
-            ? 'זה היה מול /health, שלא נוגע ב-DB בכלל - כלומר הבעיה היא ב-App Service עצמו (CPU/thread pool), לא רק ב-SQL. גם שדרוג ה-SQL לבדו לא יפתור את זה.'
-            : 'זה היה מול /api/Incidents, שכן נוגע ב-DB. כדי לדעת אם זה ה-SQL או ה-App Service עצמו - הריצו את אותה בדיקה מול /health (בחירת היעד למעלה) ותשוו.'}
+          {verdict.lines.map((line) => <div key={line}>{line}</div>)}
         </div>
       )}
 

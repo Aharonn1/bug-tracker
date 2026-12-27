@@ -8,5 +8,6 @@ public record SqlHealthMetricsDto(
     List<MetricPointDto> SessionsPercent,
     DateTimeOffset GeneratedAt,
     ResourceHealthStatusDto? ResourceHealth = null,
-    SqlDiagnosticSummaryDto? DiagnosticSummary = null
+    SqlDiagnosticSummaryDto? DiagnosticSummary = null,
+    double? DtuLimit = null
 );

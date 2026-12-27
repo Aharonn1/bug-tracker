@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { useAzureHealthMonthly } from '../hooks/useAzureHealthMonthly';
 import { useAzureHealthNarrative } from '../hooks/useAzureHealthNarrative';
-import { toMetricChartData } from '../utils/metricChartData';
+import { toDailyCounts, toMetricChartData } from '../utils/metricChartData';
 import { colors } from '../styles/theme';
 import { Card } from './ui/Card';
 import { TrendAreaChart } from './charts/TrendAreaChart';
@@ -17,8 +17,8 @@ const AgentDiagnosisModal = lazy(() =>
 const DAILY_ALERTS_EXPLAIN: MetricExplain = {
   source: 'cloud',
   body: [
-    'סופר כל פעם שחוק-התרעה של Azure Monitor באמת ירה (DTU גבוה, CPU גבוה וכו\') - לא מדידה רציפה, אירוע נקודתי. נשמר אצלנו ב-DB (טבלה ייעודית) ברגע שהוא קורה, בלי מגבלת שמירה - בניגוד למדדים הגולמיים למטה.',
-    'טכנולוגיה: לא שאילתה שאנחנו יוזמים - זהו Webhook אמיתי. Action Group של Azure Monitor שולח קריאת HTTP ישירות ל-endpoint ייעודי בשרת שלנו (עם טוקן סודי לאימות) בכל פעם שחוק-התרעה יורה, והשרת כותב שורה ל-DB.',
+    'סופר התרעות של Azure Monitor שמחוברות לאתר: מעבד, זיכרון, זמן תגובה, עומס על מסד הנתונים ותקלות של Azure. התרעות על בדיקת הבריאות ועל שגיאות 5xx נשלחות רק במייל ולא נספרות כאן. זו לא מדידה רציפה, אלא אירוע נקודתי. נשמר אצלנו ב-DB (טבלה ייעודית) ברגע שהוא קורה, בלי מגבלת שמירה - בניגוד למדדים הגולמיים למטה.',
+    'טכנולוגיה: לא שאילתה שאנחנו יוזמים - זהו Webhook אמיתי. Action Group של Azure Monitor שולח קריאת HTTP ישירות ל-endpoint ייעודי בשרת שלנו (עם טוקן סודי לאימות) בכל פעם שחוק-התרעה יורה, והשרת כותב שורה ל-DB. הודעה של Azure שהבעיה נפתרה לא נספרת. לפני 27.12.2026 היא נספרה, ולכן המספרים הישנים עלולים להיות גבוהים מדי.',
   ],
   qa: [
     { q: 'זה אותו דבר כמו המדדים הגולמיים למטה?', a: 'לא - זו ספירת אירועי-התרעה בפועל (מתי Azure באמת החליט שמשהו חריג), לא המדידה הרציפה עצמה.' },
@@ -34,7 +34,7 @@ function rawMetricExplain(metricName: string): MetricExplain {
     body: [
       `ממוצע יומי של ${metricName}, נשלף ישירות מ-Azure עצמו - לא נמדד או מחושב אצלנו.`,
       'שמור ב-Azure Monitor (93 יום) בלבד - חודשים ישנים יותר מציגים "אין נתונים לחודש זה", וזו מגבלת שמירה של Azure עצמו, לא תקלה באתר.',
-      'טכנולוגיה: Azure.Monitor.Query SDK (MetricsQueryClient) - אותו מנגנון בדיוק כמו בכרטיסי ה-24 שעות למעלה בעמוד, רק עם גרנולריות יומית (ממוצע ליום) במקום כל 5 דקות.',
+      'טכנולוגיה: Azure.Monitor.Query SDK (MetricsQueryClient) - אותו מנגנון בדיוק כמו בכרטיסי ה-24 שעות שבהמשך העמוד, רק עם גרנולריות יומית (ממוצע ליום) במקום כל 5 דקות.',
     ],
     qa: [
       { q: 'איך זה שונה מספירת ההתרעות למעלה?', a: 'ההתרעות הן אירועים נקודתיים שנשמרים אצלנו לתמיד (Webhook). זה כאן מדידה רציפה שנשלפת מ-Azure בכל פעם מחדש דרך קריאת API - ולכן כפופה למגבלת השמירה שלו.' },
@@ -84,7 +84,7 @@ export const AzureHealthMonthlyCard: React.FC = () => {
   };
 
   const dailyOccurrencesData = useMemo(
-    () => (data ? data.occurrences.dailyBreakdown.map((d) => ({ label: String(d.day), value: d.count })) : []),
+    () => (data ? toDailyCounts(data.occurrences.dailyBreakdown, data.occurrences.year, data.occurrences.month) : []),
     [data]
   );
 
@@ -135,7 +135,7 @@ export const AzureHealthMonthlyCard: React.FC = () => {
               runNarrative(year, month, false);
             }}
             disabled={!data}
-            title="הסבר AI על מגמת הבריאות של החודש הזה - נשמר אחרי הפעם הראשונה, לא עולה שוב בכל לחיצה"
+            title="הסבר AI על מגמת הבריאות של החודש הזה - נשמר ליממה בחודש הנוכחי, ולתמיד אחרי שהחודש נגמר"
             style={{
               ...navButtonStyle(!data),
               marginInlineStart: '6px',
@@ -251,7 +251,7 @@ export const AzureHealthMonthlyCard: React.FC = () => {
       )}
 
       <div style={{ fontSize: '11px', color: colors.textFaint, marginTop: '14px', lineHeight: 1.6 }}>
-        ספירת ההתרעות לעולם לא נמחקת ולא כפופה למגבלת שמירה. מדדי הביצועים הגולמיים כן - Azure Monitor שומר מדדים 93 יום, ו-Log Analytics (אבחוני SQL) 30 יום בלבד, זו מגבלה של Azure עצמו, לא תקלה אצלנו.
+        ספירת ההתרעות נשמרת אצלנו ולא כפופה למגבלת השמירה של Azure. מדדי הביצועים הגולמיים כן - Azure Monitor שומר מדדים 93 יום, ו-Log Analytics (אבחוני SQL) 30 יום בלבד, זו מגבלה של Azure עצמו, לא תקלה אצלנו.
       </div>
 
       {openMetric === 'alerts' && (

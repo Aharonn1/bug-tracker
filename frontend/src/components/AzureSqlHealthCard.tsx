@@ -3,6 +3,7 @@ import { useSqlHealthMetrics } from '../hooks/useSqlHealthMetrics';
 import { useHealthNarrative } from '../hooks/useHealthNarrative';
 import { telemetryService } from '../api/telemetryService';
 import { toMetricChartData } from '../utils/metricChartData';
+import { describeSqlTier } from '../utils/sqlTier';
 import { colors } from '../styles/theme';
 import { Card } from './ui/Card';
 import { ResourceHealthBadge } from './ui/ResourceHealthBadge';
@@ -21,7 +22,7 @@ function sqlPercentExplain(specific: string, qa: { q: string; a: string }[]): Me
     source: 'cloud',
     body: [
       specific,
-      'טכנולוגיה: Azure.Monitor.Query SDK (MetricsQueryClient) - אותו מנגנון בדיוק כמו מדדי ה-App Service למעלה בעמוד ו-DTU בכרטיס "מגמת בריאות Azure לאורך חודשים" למטה, רק כאן כל 5 דקות על חלון 24 שעות.',
+      'טכנולוגיה: Azure.Monitor.Query SDK (MetricsQueryClient) - אותו מנגנון בדיוק כמו מדדי ה-App Service ו-DTU בכרטיס "מגמת בריאות Azure לאורך חודשים", רק כאן כל 5 דקות על חלון 24 שעות.',
     ],
     qa,
   };
@@ -51,8 +52,8 @@ function sqlDiagnosticExplain(specific: string, qa: { q: string; a: string }[]):
     source: 'cloud',
     body: [
       specific,
-      'טכנולוגיה שונה מגרפי האחוזים למעלה: לא Azure Monitor Metrics אלא Log Analytics - שאילתת KQL (Kusto) על טבלת AzureDiagnostics, מבוססת על Diagnostic Setting ייעודי שמזרים אבחוני SQL ל-Workspace. שמור 30 יום בלבד (לעומת 93 יום למדדי האחוזים).',
-      'האימות מול Azure כאן נעשה דרך Service Principal ייעודי (ClientSecretCredential) - מסלול נפרד משאר קריאות ה-Monitor בעמוד הזה.',
+      'טכנולוגיה שונה מגרפי האחוזים שבכרטיס: לא Azure Monitor Metrics אלא Log Analytics - שאילתת KQL (Kusto) על טבלת AzureDiagnostics, מבוססת על Diagnostic Setting ייעודי שמזרים אבחוני SQL ל-Workspace. שמור 30 יום בלבד (לעומת 93 יום למדדי האחוזים).',
+      'האימות מול Azure נעשה עם אותו Service Principal (ClientSecretCredential) כמו שאר הקריאות בעמוד הזה.',
     ],
     qa,
   };
@@ -185,6 +186,24 @@ export const AzureSqlHealthCard: React.FC = () => {
               ))}
             </div>
           )}
+          {metrics?.diagnosticSummary?.errors && metrics.diagnosticSummary.errors.length > 0 && (
+            <div style={{ marginBottom: '18px' }}>
+              <div style={{ fontSize: '12px', color: colors.textMuted, marginBottom: '6px' }}>מה היו השגיאות</div>
+              {metrics.diagnosticSummary.errors.map((e, i) => (
+                <div key={i} style={{ fontSize: '12px', color: colors.textSecondary, lineHeight: 1.7, borderTop: `1px solid ${colors.borderSubtle}`, padding: '4px 0' }}>
+                  <strong>{e.count} פעמים</strong>
+                  {e.number !== null && ` · שגיאה ${e.number}`}
+                  {e.lastSeen && ` · אחרונה: ${new Date(e.lastSeen).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}
+                  <div dir="ltr" style={{ textAlign: 'left', color: colors.textFaint, overflowWrap: 'anywhere' }}>{e.message || '-'}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {metrics?.dtuLimit != null && (
+            <div style={{ fontSize: '12px', color: colors.textMuted, marginBottom: '12px' }}>
+              רמת מסד הנתונים כרגע: <strong style={{ color: colors.textSecondary }}>{describeSqlTier(metrics.dtuLimit)}</strong>
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
@@ -214,7 +233,7 @@ export const AzureSqlHealthCard: React.FC = () => {
       <div style={{ fontSize: '11px', color: colors.textFaint, marginTop: '14px', lineHeight: 1.6 }}>
         אם כל המדדים נמוכים לאורך זמן (רחוק מ-100%), תקלות "בסיס נתונים לא נגיש" כנראה לא נובעות מעומס על המשאב - כדאי לחפש את הסיבה בקוד או בבדיקות ידניות שבוצעו.
         <br />
-        <strong>Deadlocks/Blocks/Errors/Timeouts</strong> הם אירועים נקודתיים (לא אחוזי ניצול) - כל ספירה מעל 0 שווה בדיקה ישירה, גם אם המדדים למעלה נראים תקינים לגמרי.
+        <strong>Deadlocks/Blocks/Errors/Timeouts</strong> הם אירועים נקודתיים (לא אחוזי ניצול). ספירה מעל 0 שווה בדיקה, גם אם שאר המדדים תקינים, אבל היא לא תמיד תקלה: גם שאילתה שגויה שמישהו הריץ ידנית נספרת.
       </div>
 
       {openMetric === 'dtu' && (

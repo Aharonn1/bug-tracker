@@ -116,6 +116,10 @@ public class TelemetryController(
 
         var window = TimeSpan.FromHours(hours <= 0 ? 24 : hours);
         var metrics = await sqlMetricsService.GetSqlHealthAsync(window, ct);
+        if (metrics?.DiagnosticSummary is { } diagnostics && !currentUserProvider.IsSiteAdmin)
+        {
+            metrics = metrics with { DiagnosticSummary = diagnostics with { Errors = null } };
+        }
 
         return metrics is not null ? Ok(metrics) : NoContent();
     }

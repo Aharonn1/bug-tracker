@@ -25,7 +25,7 @@ function formatAxisValue(value: number): string {
   if (Math.abs(value) >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
   if (Math.abs(value) >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
   if (Number.isInteger(value)) return String(value);
-  return value.toFixed(1);
+  return Math.abs(value) < 1 ? String(Number(value.toPrecision(2))) : value.toFixed(1);
 }
 
 // עקומת Catmull-Rom הומרה ל-cubic beziers (tension קבוע 1/6) - קו חלק
@@ -53,7 +53,7 @@ function smoothPath(points: Array<{ x: number; y: number }>): string {
 // כרונולוגית. מגיב לתזוזת עכבר: מוצא את הנקודה הקרובה ביותר לאצבע/סמן
 // ומציג עליה קו הנחיה אנכי וחלונית ערך. לחיצה (אם onPointClick סופק)
 // בוחרת את הנקודה הקרובה ביותר בצורה קבועה. קווי רשת + ציר Y + תווית
-// "ערך נוכחי" קבועה הופכים אותו לקריא גם בלי להעביר עכבר בכלל
+// "ערך אחרון" קבועה הופכים אותו לקריא גם בלי להעביר עכבר בכלל
 export const TrendAreaChart: React.FC<TrendAreaChartProps> = ({ data, height = 110, color = colors.accentSoft, selectedLabel, onPointClick }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const gradientId = useId();
@@ -111,24 +111,19 @@ export const TrendAreaChart: React.FC<TrendAreaChartProps> = ({ data, height = 1
   const latest = points[points.length - 1];
 
   return (
-    <div style={{ position: 'relative' }}>
+    // ltr: הזמן זורם משמאל לימין. בלי זה התאריכים שמתחת לגרף התהפכו בעמוד בעברית,
+    // והמספרים של ציר Y נחתכו
+    <div style={{ position: 'relative', direction: 'ltr' }}>
       <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          insetInlineEnd: 0,
-          fontSize: '11px',
-          color: colors.textFaint,
-          textAlign: 'end',
-          lineHeight: 1.3,
-        }}
+        style={{ fontSize: '11px', color: colors.textFaint, textAlign: 'right', lineHeight: 1.3 }}
       >
         <span style={{ fontSize: '15px', fontWeight: 700, color: colors.textPrimary, fontVariantNumeric: 'tabular-nums' }}>
           {formatAxisValue(latest.value)}
         </span>
-        <br />
-        נוכחי
+        {' '}אחרון
       </div>
+
+      <div style={{ position: 'relative' }}>
 
       <svg
         ref={svgRef}
@@ -160,9 +155,6 @@ export const TrendAreaChart: React.FC<TrendAreaChartProps> = ({ data, height = 1
                 strokeDasharray={tick === 0 ? undefined : '1.5 2'}
                 vectorEffect="non-scaling-stroke"
               />
-              <text x={1} y={y - 1.5} fontSize={6.5} fill={colors.textFaint} style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {formatAxisValue(tick)}
-              </text>
             </g>
           );
         })}
@@ -203,6 +195,25 @@ export const TrendAreaChart: React.FC<TrendAreaChartProps> = ({ data, height = 1
         })}
       </svg>
 
+      {/* מחוץ ל-SVG, כי הוא נמתח לרוחב הכרטיס ומעוות טקסט */}
+      {gridTicks.map((tick) => (
+        <span
+          key={tick}
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: `${yFor(tick) - 13}px`,
+            fontSize: '9px',
+            lineHeight: 1.3,
+            color: colors.textFaint,
+            pointerEvents: 'none',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {formatAxisValue(tick)}
+        </span>
+      ))}
+
       {hovered && (
         <div
           style={{
@@ -226,6 +237,8 @@ export const TrendAreaChart: React.FC<TrendAreaChartProps> = ({ data, height = 1
           <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{hovered.value}</span>
         </div>
       )}
+
+      </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
         <span style={{ fontSize: '11px', color: colors.textFaint }}>{data[0].label}</span>
