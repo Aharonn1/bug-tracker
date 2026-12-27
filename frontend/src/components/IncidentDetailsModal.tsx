@@ -1,7 +1,7 @@
 import React from 'react';
 import type { SystemIncident } from '../types/bug.types';
 import { isSiteAdminEmail } from '../constants/siteAdmin';
-import { getEmployeeReporters } from '../constants/tenantDisplayNames';
+import { getEmployeeReporters, isTestOffice } from '../constants/tenantDisplayNames';
 import { GITHUB_REPO_URL } from '../config';
 import { IncidentTraceSection } from './IncidentTraceSection';
 
@@ -29,6 +29,8 @@ export const IncidentDetailsModal: React.FC<Props> = ({ incident, onClose }) => 
   // זה לא עובר דרך reportedByUsers (מחולץ ישירות מה-payload הגולמי), אז
   // סינון ה-SiteAdmin חייב לקרות גם כאן בנפרד - אותו שיקול כמו בטבלה
   const attemptedEmail = isSiteAdminEmail(rawAttemptedEmail) ? null : rawAttemptedEmail;
+  // השרת רושם אותה רק בדיווחים של משרדי הבדיקה (ראו IncidentsController.IngestIncident)
+  const testSenderIp = isTestOffice(incident.tenantId) && typeof payload?.clientIp === 'string' ? payload.clientIp : null;
   // SiteAdmin לא נחשב "עובד שנתקל בתקלה" - אותו שיקול כמו בטבלה ובפילוח לפי
   // משתמש, חוץ מ"המשרד הראשי" עצמו (getEmployeeReporters)
   const employeeReporters = getEmployeeReporters(incident.tenantId, incident.reportedByUsers);
@@ -177,6 +179,15 @@ export const IncidentDetailsModal: React.FC<Props> = ({ incident, onClose }) => 
               <div style={{ fontSize: '12px', color: '#90a0b5', fontWeight: 600, marginBottom: '6px' }}>הנחיות לפתרון (Playbook)</div>
               <div style={{ background: '#131f37', padding: '14px', borderRadius: '8px', border: '1px solid #1e293b', color: '#fde68a', fontSize: '13px', lineHeight: 1.8, whiteSpace: 'pre-wrap' }}>
                 {incident.resolutionPlaybook}
+              </div>
+            </section>
+          )}
+
+          {testSenderIp && (
+            <section>
+              <div style={{ fontSize: '12px', color: '#90a0b5', fontWeight: 600, marginBottom: '6px' }}>כתובת ה-IP שממנה נשלח דיווח הבדיקה</div>
+              <div dir="ltr" style={{ background: '#131f37', padding: '12px', borderRadius: '8px', border: '1px solid #1e293b', color: '#e2e8f0', fontSize: '13px', fontFamily: 'monospace', textAlign: 'left' }}>
+                {testSenderIp}
               </div>
             </section>
           )}

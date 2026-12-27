@@ -34,6 +34,11 @@ export function isScaleTestTenant(tenantId: string): boolean {
   return tenantId.startsWith(SCALE_TEST_TENANT_PREFIX);
 }
 
+// 100 משרדי הבדיקה מ-scripts/test-offices
+export function isTestOffice(tenantId: string): boolean {
+  return /^test-office-[0-9]{3}$/.test(tenantId);
+}
+
 // "default-tenant" הוא בפועל חשבון ה-SiteAdmin האישי של אהרון, לא משרד
 // אמיתי עם עובדים נפרדים ממנו - בכל משרד אחר SiteAdmin מסונן החוצה
 // מ"מי דיווח" (זו פעילות-בדיקות חוצת-לקוחות, לא עובד שנתקל בתקלה), אבל

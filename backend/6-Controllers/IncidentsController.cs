@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -11,6 +12,7 @@ using MyBackendApi.Services.Auth;
 using MyBackendApi.Services.Core;
 using MyBackendApi.Services.Diagnostics;
 using MyBackendApi.Services.Interfaces;
+using MyBackendApi.Services.Notifications;
 using MyBackendApi.Services.Queues;
 using MyBackendApi.Services.Tenancy;
 
@@ -205,6 +207,16 @@ public class IncidentsController(
         // יותר (בלי HttpContext משלו) יקבל כבר ערך מהימן ולא צריך "לנחש" מי הלקוח.
         // אותו הדבר לגבי ReportedByUserId - נלקח מה-JWT כאן ולא מגוף הבקשה
         var trustedDto = dto with { TenantId = tenantProvider.TenantId, ReportedByUserId = currentUserProvider.UserId };
+
+        // רק במשרדי הבדיקה: הכתובת שממנה הדיווח הגיע בפועל, כדי להוכיח שהמשרדים
+        // דיווחו ממחשבים שונים. בשאר המשרדים כתובת IP היא מידע אישי ולא נשמרת
+        if (IncidentNotificationService.IsTestOffice(trustedDto.TenantId))
+        {
+            trustedDto = trustedDto with
+            {
+                RawPayload = JsonSerializer.Serialize(new { clientIp = TrustedClientIp.Resolve(HttpContext) })
+            };
+        }
 
         // שורה אחת בטבלת התור - 202 חוזר רק אחרי שהדיווח נשמר, והעיבוד עצמו קורה ברקע
         await queue.QueueIncidentAsync(trustedDto, ct);
