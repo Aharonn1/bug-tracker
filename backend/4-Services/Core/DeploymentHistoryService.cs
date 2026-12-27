@@ -1,11 +1,15 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using MyBackendApi.Data;
 using MyBackendApi.Models.Entities;
 
 namespace MyBackendApi.Services.Core;
 
-public class DeploymentHistoryService(AppDbContext db)
+public class DeploymentHistoryService(AppDbContext db, IMemoryCache cache)
 {
+    private const string CacheKey = "DeploymentRecords:All";
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
+
     public async Task RecordDeploymentAsync(string component, string commitSha, CancellationToken ct = default)
     {
         db.DeploymentRecords.Add(new DeploymentRecord
@@ -15,13 +19,24 @@ public class DeploymentHistoryService(AppDbContext db)
             DeployedAt = DateTime.UtcNow
         });
         await db.SaveChangesAsync(ct);
+        cache.Remove(CacheKey);
     }
 
     // נטען פעם אחת ומועבר ל-IncidentService.MapToResponseDto לכל הרשימה -
     // לא שאילתה בודדת לכל תקרית (N+1). הטבלה גדלה בכ-2 שורות לכל push,
-    // זניח בגודל גם אחרי שנים, אז טעינה מלאה ל-memory סבירה
-    public Task<List<DeploymentRecord>> GetAllAsync(CancellationToken ct = default) =>
-        db.DeploymentRecords.AsNoTracking().ToListAsync(ct);
+    // זניח בגודל גם אחרי שנים, אז טעינה מלאה ל-memory סבירה. מהמטמון, כי
+    // הנתונים משתנים רק בפריסה, ו-RecordDeploymentAsync מנקה אותו
+    public async Task<IReadOnlyList<DeploymentRecord>> GetAllAsync(CancellationToken ct = default)
+    {
+        if (cache.TryGetValue(CacheKey, out IReadOnlyList<DeploymentRecord>? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var deployments = await db.DeploymentRecords.AsNoTracking().ToListAsync(ct);
+        cache.Set(CacheKey, (IReadOnlyList<DeploymentRecord>)deployments, CacheDuration);
+        return deployments;
+    }
 
     // לשימוש נקודתי (ה-RCA agent, תקרית בודדת) - לא צריך לטעון הכל
     public Task<DeploymentRecord?> GetLastDeployBeforeAsync(string component, DateTime before, CancellationToken ct = default) =>

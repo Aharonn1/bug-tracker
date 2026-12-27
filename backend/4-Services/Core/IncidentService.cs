@@ -19,6 +19,7 @@ public class IncidentService(
     ErrorDeduplicationService deduplicationService,
     IIncidentNotificationService notificationService,
     ErrorCatalogCacheService catalogCache,
+    DeploymentHistoryService deploymentHistory,
     IncidentPushNotifier pushNotifier,
     IServiceScopeFactory scopeFactory,
     ILogger<IncidentService> logger) : IIncidentService
@@ -49,6 +50,15 @@ public class IncidentService(
     private IQueryable<SystemErrorIncident> BuildVisibleIncidentsQuery(int? restrictToUserId, bool excludeSiteAdminOnlyIncidents)
     {
         var query = context.SystemErrorIncidents.AsNoTracking().AsQueryable();
+
+        // ה-Global Query Filter כבר מסנן לפי המשרד, אבל הוא מתורגם ל-"המשרד שלי
+        // OR אני SiteAdmin", ובגלל ה-OR המסד סורק את התקלות של כל המשרדים בכל
+        // בקשה. התנאי הנוסף לא משנה מה רואים, רק מאפשר להשתמש באינדקס של המשרד
+        if (!context.CurrentUserIsSiteAdmin)
+        {
+            var tenantId = context.CurrentTenantId;
+            query = query.Where(i => i.TenantId == tenantId);
+        }
 
         // כל משתמש רואה רק תקריות שהוא עצמו נתקל בהן; restrictToUserId מגיע
         // null רק כשהמזמין הוא Admin (נקבע ב-Controller)
@@ -131,8 +141,6 @@ public class IncidentService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-        var totalCount = await query.CountAsync(ct);
-
         var incidents = await ordered
             .Include(i => i.Details)
             .Include(i => i.Reporters).ThenInclude(r => r.User)
@@ -140,11 +148,14 @@ public class IncidentService(
             .Take(pageSize)
             .ToListAsync(ct);
 
+        // כשהכול נכנס בעמוד הראשון, המספר כבר ידוע ואין צורך בשאילתת ספירה
+        var totalCount = page == 1 && incidents.Count < pageSize ? incidents.Count : await query.CountAsync(ct);
+
         // Join "רך" מול הקטלוג (לא FK אמיתי) - כי תקרית עם קוד שגיאה שעוד לא
         // תועד בקטלוג עדיין חייבת להישמר ולהיות גלויה כאן. מהמטמון (לא
         // שאילתה חדשה בכל קריאה) - ראו ErrorCatalogCacheService
         var catalogs = await catalogCache.GetAllAsync(ct);
-        var deployments = await context.DeploymentRecords.AsNoTracking().ToListAsync(ct);
+        var deployments = await deploymentHistory.GetAllAsync(ct);
 
         var items = incidents.Select(i => MapToResponseDto(i, catalogs.GetValueOrDefault(i.ErrorCode), deployments)).ToList();
 
@@ -261,7 +272,7 @@ public class IncidentService(
         }
 
         var catalog = await catalogCache.GetByCodeAsync(incident.ErrorCode, ct);
-        var deployments = await context.DeploymentRecords.AsNoTracking().ToListAsync(ct);
+        var deployments = await deploymentHistory.GetAllAsync(ct);
 
         return MapToResponseDto(incident, catalog, deployments);
     }
@@ -332,7 +343,7 @@ public class IncidentService(
             .FirstAsync(i => i.IncidentId == incidentId, ct);
 
         var catalog = await catalogCache.GetByCodeAsync(saved.ErrorCode, ct);
-        var deployments = await context.DeploymentRecords.AsNoTracking().ToListAsync(ct);
+        var deployments = await deploymentHistory.GetAllAsync(ct);
 
         return MapToResponseDto(saved, catalog, deployments);
     }

@@ -51,6 +51,7 @@ public class IncidentStatsTests
             .AddScoped<IIncidentNotificationService, NoNotifications>()
             .AddScoped<IIncidentService, IncidentService>()
             .AddScoped<ErrorCatalogCacheService>()
+            .AddScoped<DeploymentHistoryService>()
             .AddScoped<IncidentPushNotifier>()
             .AddSingleton<ErrorDeduplicationService>()
             .AddSignalR().Services

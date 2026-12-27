@@ -40,12 +40,14 @@ const row = (name, d) => `| ${name} | ${d.all} | ${d.ok} | ${d.blocked} | ${d.fa
 
 const samples = machines.flatMap(m => m.samples);
 const signedIn = machines.reduce((sum, m) => sum + m.signedIn, 0);
+// מחשב שעלה אחרי שהעומס נגמר מתחבר אבל לא עובד, ולכן לא נספר
+const working = machines.filter(m => m.samples.some(s => s.action !== 'login')).reduce((sum, m) => sum + m.signedIn, 0);
 const late = machines.filter(m => m.secondsLate > 0);
 const total = describe(samples);
 
 function verdict() {
-  if (machines.length < expectedMachines || signedIn < 100) {
-    return `⚠️ הבדיקה חלקית: ${machines.length} מתוך ${expectedMachines} מחשבים החזירו תוצאה, ו-${signedIn} מתוך 100 משרדים התחברו.`;
+  if (machines.length < expectedMachines || working < 100) {
+    return `⚠️ הבדיקה חלקית: ${machines.length} מתוך ${expectedMachines} מחשבים החזירו תוצאה, ו-${working} מתוך 100 משרדים עבדו בזמן העומס (${signedIn} התחברו).`;
   }
   if (total.ok < total.all * 0.99) return `❌ האתר לא עמד בעומס: ${percent(total.all - total.ok, total.all)} מהבקשות לא הצליחו.`;
   if (total.slow > SLOW_MS) return `⚠️ הבקשות עברו, אבל לאט: אחת מכל 20 חיכתה יותר מ-${seconds(total.slow)} שניות.`;
@@ -58,7 +60,7 @@ const statuses = [...failures].map(([status, count]) => `${status}: ${count}`);
 
 console.log(`<div dir="rtl">
 
-## בדיקת עומס: ${signedIn} משרדים מ-${machines.length} מחשבים
+## בדיקת עומס: ${working} משרדים מ-${machines.length} מחשבים
 
 ${verdict()}
 

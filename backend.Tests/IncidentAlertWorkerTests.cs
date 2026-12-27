@@ -53,6 +53,7 @@ public class IncidentAlertWorkerTests
             .AddScoped<ICurrentTenantProvider, NoTenant>()
             .AddScoped<ICurrentUserProvider, NoUser>()
             .AddScoped<ErrorCatalogCacheService>()
+            .AddScoped<DeploymentHistoryService>()
             .BuildServiceProvider();
 
         using var scope = services.CreateScope();
