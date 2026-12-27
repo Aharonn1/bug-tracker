@@ -1,0 +1,126 @@
+name: Load test - 100 test offices from separate computers
+
+# 100 משרדי בדיקה עובדים באתר החי בו-זמנית, מ-20 מחשבים נפרדים של GitHub (המקסימום
+# שרץ יחד בחשבון חינמי). בכל משרד מנהל מחובר שמרענן את רשימת התקלות ומדווח פעם בדקה.
+# זה עומס אמיתי על האתר, ולכן רק ידנית (Run workflow) ורק אחרי אישור production-db.
+# אישור אחד מספיק לשני ה-jobs שמחכים לו.
+# למחיקת התקלות: "Test offices in the live database" עם delete-reports
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'How many minutes'
+        type: choice
+        options: ['3', '5', '10']
+        default: '3'
+      refresh_seconds:
+        description: 'Each office refreshes the list every X seconds (less = heavier)'
+        type: choice
+        options: ['10', '5', '3']
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-offices
+
+env:
+  API: https://bugtracker-api-aharon-fuaucng8a3ckhqck.israelcentral-01.azurewebsites.net
+  MACHINES: 20
+
+jobs:
+  approve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-db
+    outputs:
+      machines: ${{ steps.plan.outputs.machines }}
+      start_at: ${{ steps.plan.outputs.start_at }}
+    steps:
+      - id: plan
+        run: |
+          echo "machines=$(seq 1 "$MACHINES" | jq -cs .)" >> "$GITHUB_OUTPUT"
+          # שתי דקות להפעלת המשתמשים ולכניסה, כדי שכל המחשבים יתחילו יחד
+          echo "start_at=$(( $(date +%s) + 120 ))" >> "$GITHUB_OUTPUT"
+
+  # מפעיל את המנהלים, מחכה שכל המחשבים יסיימו ומכבה אותם. הכול ב-job אחד, כי job
+  # נפרד לכיבוי היה מחכה לעוד אישור ומשאיר אותם פעילים
+  accounts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-db
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: password
+        run: echo "hash=$(node scripts/test-offices/load-test/password.mjs)" >> "$GITHUB_OUTPUT"
+        env:
+          LOAD_TEST_SECRET: ${{ secrets.DEPLOY_LOG_SECRET }}
+          RUN_ID: ${{ github.run_id }}
+
+      - name: Enable the test managers
+        uses: azure/sql-action@v2.4
+        with:
+          connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+          path: scripts/test-offices/load-test/enable-managers.sql
+          arguments: '-b -v PasswordHashHex=${{ steps.password.outputs.hash }}'
+
+      - name: Wait for all the computers to finish
+        timeout-minutes: 20
+        run: |
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | startswith("Computer ")) and .status == "completed")] | length')" = "$MACHINES" ]; do
+            sleep 15
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Disable the test managers and count the different addresses
+        if: always()
+        uses: azure/sql-action@v2.4
+        with:
+          connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+          path: scripts/test-offices/load-test/disable-managers.sql
+          arguments: '-b'
+
+  computer:
+    name: Computer ${{ matrix.machine }}
+    needs: approve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJson(needs.approve.outputs.machines) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/test-offices/load-test/machine.mjs ${{ matrix.machine }}
+        env:
+          LOAD_TEST_SECRET: ${{ secrets.DEPLOY_LOG_SECRET }}
+          RUN_ID: ${{ github.run_id }}
+          OFFICES_PER_MACHINE: 5
+          START_AT: ${{ needs.approve.outputs.start_at }}
+          MINUTES: ${{ inputs.minutes }}
+          REFRESH_SECONDS: ${{ inputs.refresh_seconds }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.machine }}
+          path: result-*.json
+
+  results:
+    needs: computer
+    if: ${{ !cancelled() && needs.computer.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+          merge-multiple: true
+      - run: node scripts/test-offices/load-test/summarize.mjs results "$MACHINES" >> "$GITHUB_STEP_SUMMARY"
