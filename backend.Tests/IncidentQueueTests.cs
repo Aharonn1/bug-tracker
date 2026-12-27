@@ -69,6 +69,7 @@ public class IncidentQueueTests
             .AddSingleton<IIncidentNotificationService>(_notifications)
             .AddScoped<IIncidentService, IncidentService>()
             .AddScoped<ErrorCatalogCacheService>()
+            .AddScoped<DeploymentHistoryService>()
             .AddScoped<IncidentPushNotifier>()
             .AddSingleton<ErrorDeduplicationService>()
             .AddSignalR().Services
