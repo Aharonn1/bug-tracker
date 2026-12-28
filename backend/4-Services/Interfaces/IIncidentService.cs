@@ -37,6 +37,8 @@ public interface IIncidentService
 
     Task<int> GetOfficesOpenIncidentsCountAsync(CancellationToken ct = default);
 
+    Task<IReadOnlyList<CrossOfficeFaultDto>> GetCrossOfficeFaultsAsync(CancellationToken ct = default);
+
     Task<IncidentResponseDto?> GetIncidentByIdAsync(long id, int? restrictToUserId = null, CancellationToken ct = default);
 
     // pendingReportId - השורה בתור הקבוע שנמחקת יחד עם שמירת התקרית

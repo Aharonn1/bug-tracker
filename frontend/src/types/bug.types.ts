@@ -132,6 +132,19 @@ export interface IncidentStats {
   daily: { day: string; count: number }[];
 }
 
+// אותה תקלה שפתוחה ופעילה ביממה האחרונה בכמה משרדים
+export interface CrossOfficeFault {
+  errorCode: string;
+  hebrewDescription: string;
+  errorMessage: string;
+  severity: IncidentSeverity;
+  latestIncidentId: number;
+  occurrencesCount: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  tenantIds: string[];
+}
+
 export interface OfficeIncidentSummary {
   tenantId: string;
   totalCount: number;

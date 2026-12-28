@@ -3,6 +3,7 @@ import { IncidentSeverity, type IncidentFilters, type IncidentStats, type System
 import { colors, radius } from '../styles/theme';
 import { getEmployeeReporters } from '../constants/tenantDisplayNames';
 import { SectionHeader } from '../components/ui/SectionHeader';
+import { CrossOfficeFaultsCard } from '../components/CrossOfficeFaultsCard';
 import { OpsSummaryPanel } from '../components/OpsSummaryPanel';
 import { UserActivitySummary } from '../components/UserActivitySummary';
 import { KeyMetricsRow } from '../components/metrics/KeyMetricsRow';
@@ -122,6 +123,8 @@ export const IncidentsPage: React.FC<IncidentsPageProps> = ({
           </>
         }
       />
+
+      <CrossOfficeFaultsCard />
 
       <OpsSummaryPanel />
 

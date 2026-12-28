@@ -1,4 +1,4 @@
-import type { CreateIncidentDto, DbOutageEntry, IncidentFilters, IncidentStats, OfficeIncidentSummary, PagedResult, SystemIncident, TraceEvent } from "../types/bug.types";
+import type { CreateIncidentDto, CrossOfficeFault, DbOutageEntry, IncidentFilters, IncidentStats, OfficeIncidentSummary, PagedResult, SystemIncident, TraceEvent } from "../types/bug.types";
 import { getReportingTenantId } from '../utils/tenant';
 import { AI_TIMEOUT_MS, request } from './apiClient';
 
@@ -20,6 +20,10 @@ export const incidentService = {
 
   getOfficeSummaries(): Promise<OfficeIncidentSummary[]> {
     return request('Incidents/offices', 'שגיאה בטעינת תקלות המשרדים');
+  },
+
+  getCrossOffice(): Promise<CrossOfficeFault[]> {
+    return request('Incidents/cross-office', 'שגיאה בטעינת תקלות משותפות לכמה משרדים');
   },
 
   getByOffice(tenantId: string, page: number, pageSize: number): Promise<PagedResult<SystemIncident>> {
