@@ -47,7 +47,10 @@ async function breakIncidentList(page) {
 async function crash({ name, page }) {
   const report = page.waitForResponse(r => r.url().endsWith('/api/Incidents/ingest') && r.request().method() === 'POST', { timeout: WAIT_MS })
     .then(r => r.status(), () => null);
-  await refreshButton(page).click();
+  // רק עכשיו ולא בכניסה: האתר טוען את הרשימה מחדש גם לבד, כשמגיעה תקלה אחרת של המשרד
+  await breakIncidentList(page);
+  // עדכון חי מקריסה של עובד אחר יכול להפיל את העמוד רגע לפני הלחיצה, והכפתור נעלם
+  await refreshButton(page).click({ timeout: 5_000 }).catch(() => {});
   const crashedAt = await appears(page.getByText('משהו השתבש בעמוד'));
   return {
     name,
@@ -61,9 +64,7 @@ const managerPage = await signIn(manager);
 const signedIn = [];
 for (const employee of employees) {
   const page = managerPage && await signIn(employee);
-  if (!page) continue;
-  await breakIncidentList(page);
-  signedIn.push({ ...employee, page });
+  if (page) signedIn.push({ ...employee, page });
 }
 
 let foreignIncidents = 0;
