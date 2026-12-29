@@ -41,14 +41,19 @@ jobs:
       - id: plan
         run: |
           echo "machines=$(seq 1 "$MACHINES" | jq -cs .)" >> "$GITHUB_OUTPUT"
-          # שתי דקות להפעלת המשתמשים ולכניסה, כדי שכל המחשבים יתחילו יחד
-          echo "start_at=$(( $(date +%s) + 120 ))" >> "$GITHUB_OUTPUT"
+          # שלוש דקות להפעלת המשתמשים ולכניסה, כדי שכל המחשבים יתחילו יחד
+          echo "start_at=$(( $(date +%s) + 180 ))" >> "$GITHUB_OUTPUT"
 
   # מפעיל את המנהלים, מחכה שכל המחשבים יסיימו ומכבה אותם. הכול ב-job אחד, כי job
   # נפרד לכיבוי היה מחכה לעוד אישור ומשאיר אותם פעילים
   accounts:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # לא ubuntu: מחשבי Linux של GitHub יכולים לשבת גם באמזון, והמסד מקבל רק כתובות של Azure.
+    # מחשבי Windows תמיד ב-Azure
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     environment: production-db
     timeout-minutes: 30
     permissions:
