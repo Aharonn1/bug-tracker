@@ -1,12 +1,21 @@
 name: Live reports - 10 offices with 5 employees each
 
-# 10 משרדי בדיקה, כל אחד ממחשב נפרד של GitHub עם כתובת משלו. בכל משרד 5 עובדים
-# מחוברים מדווחים באותו רגע, והמנהל שלהם מחובר לעדכונים החיים. מודד כמה זמן עובר עד
-# שהדיווח מופיע אצל המנהל. 3 סבבים, סך הכול 150 דיווחים.
+# 10 משרדי בדיקה, כל אחד ממחשב נפרד של GitHub עם כתובת משלו: 5 עובדים ומנהל.
+# real-bug: כולם נכנסים לאתר בדפדפן אמיתי, העמוד קורס אצל כל העובדים, ואף אחד לא מדווח.
+#   בודק שהאתר מזהה ומדווח לבד, ומודד מתי התקלה מופיעה על המסך של המנהל. הבאג לא באתר
+#   עצמו: רק הדפדפנים של הבדיקה מקבלים תשובה פגומה מהשרת, ולכן לקוחות לא נפגעים.
+#   לפני הבדיקה נמחקות קריסות קודמות של אותם 10 משרדי בדיקה.
+# reports: הבדיקה עצמה שולחת 150 דיווחים מוכנים, ומודדת מתי הם מופיעים אצל המנהלים.
 # רק ידנית (Run workflow) ורק אחרי אישור production-db. אישור אחד מספיק לשני ה-jobs.
 # למחיקת התקלות: "Test offices in the live database" עם delete-reports
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'real-bug: the page really crashes in 50 browsers and nobody reports it. reports: the test sends 150 ready reports'
+        type: choice
+        options: [real-bug, reports]
+        default: real-bug
 
 permissions:
   contents: read
@@ -16,6 +25,7 @@ concurrency:
 
 env:
   API: https://bugtracker-api-aharon-fuaucng8a3ckhqck.israelcentral-01.azurewebsites.net
+  SITE: https://victorious-coast-0cafbc110.1.azurestaticapps.net
   OFFICES: 10
 
 jobs:
@@ -51,6 +61,15 @@ jobs:
         env:
           LOAD_TEST_SECRET: ${{ secrets.DEPLOY_LOG_SECRET }}
           RUN_ID: ${{ github.run_id }}
+
+      # קריסה שכבר רשומה רק מעלה מונה, והמנהל לא מקבל עליה עדכון חי
+      - name: Delete earlier crashes of the test offices
+        if: inputs.test == 'real-bug'
+        uses: azure/sql-action@v2.4
+        with:
+          connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+          path: scripts/test-offices/load-test/delete-crashes.sql
+          arguments: '-b'
 
       - name: Enable the test users
         uses: azure/sql-action@v2.4
@@ -88,9 +107,14 @@ jobs:
         office: ${{ fromJson(needs.approve.outputs.offices) }}
     steps:
       - uses: actions/checkout@v4
-      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
-      - run: node scripts/test-offices/load-test/live-office.mjs ${{ matrix.office }}
+      - if: inputs.test == 'reports'
+        run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+      # playwright-core מפעיל את Chrome שכבר מותקן במחשב של GitHub
+      - if: inputs.test == 'real-bug'
+        run: npm install --no-save --no-package-lock --no-audit --no-fund playwright-core@1.63.0
+      - run: node scripts/test-offices/load-test/${{ inputs.test == 'real-bug' && 'bug' || 'live' }}-office.mjs ${{ matrix.office }}
         env:
+          CHROME: /usr/bin/google-chrome
           LOAD_TEST_SECRET: ${{ secrets.DEPLOY_LOG_SECRET }}
           RUN_ID: ${{ github.run_id }}
           START_AT: ${{ needs.approve.outputs.start_at }}
@@ -98,7 +122,9 @@ jobs:
         if: always()
         with:
           name: result-${{ matrix.office }}
-          path: result-*.json
+          path: |
+            result-*.json
+            screen-*.png
 
   results:
     needs: office
@@ -110,4 +136,4 @@ jobs:
         with:
           path: results
           merge-multiple: true
-      - run: node scripts/test-offices/load-test/summarize-live.mjs results "$OFFICES" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: node scripts/test-offices/load-test/summarize-${{ inputs.test == 'real-bug' && 'bug' || 'live' }}.mjs results "$OFFICES" | tee -a "$GITHUB_STEP_SUMMARY"

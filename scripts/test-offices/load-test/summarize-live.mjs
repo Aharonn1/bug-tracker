@@ -1,17 +1,13 @@
 // מאחד את התוצאות של כל המשרדים בבדיקת זמן האמת לטבלה אחת.
 // שימוש: summarize-live.mjs <תיקייה עם result-*.json> <כמה משרדים היו אמורים לרוץ>
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readResults } from './results.mjs';
 
 const [folder, expectedOffices] = [process.argv[2], Number(process.argv[3])];
 const EMPLOYEES = 5;
 const ROUNDS = 3;
 const LIVE_SECONDS = 5;
 
-const offices = readdirSync(folder)
-  .filter(name => /^result-test-office-\d+\.json$/.test(name))
-  .map(name => JSON.parse(readFileSync(join(folder, name), 'utf8')))
-  .sort((a, b) => a.office.localeCompare(b.office));
+const offices = readResults(folder);
 
 function describe(reports) {
   const times = reports.filter(r => r.arrived === 'live').map(r => r.seconds).sort((a, b) => a - b);
