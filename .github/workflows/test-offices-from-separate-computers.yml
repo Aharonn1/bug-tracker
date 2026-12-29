@@ -43,7 +43,9 @@ jobs:
   # רץ במקביל לשליחה וממתין ל-100 הדיווחים, כדי שיספיק אישור אחד
   count-addresses:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # לא ubuntu: מחשבי Linux של GitHub יכולים לשבת גם באמזון, והמסד מקבל רק כתובות של Azure.
+    # מחשבי Windows תמיד ב-Azure
+    runs-on: windows-latest
     environment: production-db
     timeout-minutes: 45
     steps:
