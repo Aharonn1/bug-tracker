@@ -6,9 +6,9 @@ import { runPassword } from './password.mjs';
 const { API, RUN_ID, LOAD_TEST_SECRET } = process.env;
 const TIMEOUT_MS = 30_000;
 // מגבלת ההתחברויות באתר היא 10 בדקה לכתובת
-const SIGN_IN_RETRY_MS = 15_000;
+export const SIGN_IN_RETRY_MS = 15_000;
 
-const password = runPassword(LOAD_TEST_SECRET, RUN_ID);
+export const password = runPassword(LOAD_TEST_SECRET, RUN_ID);
 
 export function testUsers() {
   const sql = readFileSync(new URL('../create-test-offices.sql', import.meta.url), 'utf8');
