@@ -1,0 +1,113 @@
+name: Live reports - 10 offices with 5 employees each
+
+# 10 משרדי בדיקה, כל אחד ממחשב נפרד של GitHub עם כתובת משלו. בכל משרד 5 עובדים
+# מחוברים מדווחים באותו רגע, והמנהל שלהם מחובר לעדכונים החיים. מודד כמה זמן עובר עד
+# שהדיווח מופיע אצל המנהל. 3 סבבים, סך הכול 150 דיווחים.
+# רק ידנית (Run workflow) ורק אחרי אישור production-db. אישור אחד מספיק לשני ה-jobs.
+# למחיקת התקלות: "Test offices in the live database" עם delete-reports
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-offices
+
+env:
+  API: https://bugtracker-api-aharon-fuaucng8a3ckhqck.israelcentral-01.azurewebsites.net
+  OFFICES: 10
+
+jobs:
+  approve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-db
+    outputs:
+      offices: ${{ steps.plan.outputs.offices }}
+      start_at: ${{ steps.plan.outputs.start_at }}
+    steps:
+      - id: plan
+        run: |
+          echo "offices=$(seq 1 "$OFFICES" | jq -cs .)" >> "$GITHUB_OUTPUT"
+          # שתי דקות להפעלת המשתמשים ולכניסה, כדי שכל המשרדים ידווחו יחד
+          echo "start_at=$(( $(date +%s) + 120 ))" >> "$GITHUB_OUTPUT"
+
+  # מפעיל את משתמשי הבדיקה, מחכה שכל המשרדים יסיימו ומכבה אותם. הכול ב-job אחד, כי job
+  # נפרד לכיבוי היה מחכה לעוד אישור ומשאיר אותם פעילים
+  accounts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production-db
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: password
+        run: echo "hash=$(node scripts/test-offices/load-test/password.mjs)" >> "$GITHUB_OUTPUT"
+        env:
+          LOAD_TEST_SECRET: ${{ secrets.DEPLOY_LOG_SECRET }}
+          RUN_ID: ${{ github.run_id }}
+
+      - name: Enable the test users
+        uses: azure/sql-action@v2.4
+        with:
+          connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+          path: scripts/test-offices/load-test/enable-first-offices.sql
+          arguments: '-b -v PasswordHashHex=${{ steps.password.outputs.hash }}'
+
+      - name: Wait for all the offices to finish
+        timeout-minutes: 12
+        run: |
+          until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | startswith("Office ")) and .status == "completed")] | length')" = "$OFFICES" ]; do
+            sleep 15
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Disable the test users and count the different addresses
+        if: always()
+        uses: azure/sql-action@v2.4
+        with:
+          connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+          path: scripts/test-offices/load-test/disable-test-users.sql
+          arguments: '-b'
+
+  office:
+    name: Office ${{ matrix.office }}
+    needs: approve
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        office: ${{ fromJson(needs.approve.outputs.offices) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+      - run: node scripts/test-offices/load-test/live-office.mjs ${{ matrix.office }}
+        env:
+          LOAD_TEST_SECRET: ${{ secrets.DEPLOY_LOG_SECRET }}
+          RUN_ID: ${{ github.run_id }}
+          START_AT: ${{ needs.approve.outputs.start_at }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.office }}
+          path: result-*.json
+
+  results:
+    needs: office
+    if: ${{ !cancelled() && needs.office.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+          merge-multiple: true
+      - run: node scripts/test-offices/load-test/summarize-live.mjs results "$OFFICES" | tee -a "$GITHUB_STEP_SUMMARY"
