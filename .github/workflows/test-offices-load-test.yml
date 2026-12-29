@@ -85,7 +85,7 @@ jobs:
         uses: azure/sql-action@v2.4
         with:
           connection-string: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
-          path: scripts/test-offices/load-test/disable-managers.sql
+          path: scripts/test-offices/load-test/disable-test-users.sql
           arguments: '-b'
 
   computer:
