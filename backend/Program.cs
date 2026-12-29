@@ -230,6 +230,7 @@ builder.Services.AddControllers()
         // בטוח: קוד הלקוח כבר בודק falsy (!value), לא === null במפורש, על
         // כל השדות הרלוונטיים שחוזרים מה-API (אומת לפני השינוי)
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+        options.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter());
     });
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
