@@ -97,7 +97,9 @@ jobs:
   apply-migration:
     if: github.event_name == 'push'
     needs: generate-migration-script
-    runs-on: ubuntu-latest
+    # לא ubuntu: מחשבי Linux של GitHub יכולים לשבת גם באמזון, והמסד מקבל רק כתובות של Azure.
+    # מחשבי Windows תמיד ב-Azure
+    runs-on: windows-latest
     environment: production-db
     steps:
       - name: Download migration script
