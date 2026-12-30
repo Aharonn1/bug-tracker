@@ -7,6 +7,7 @@ import { SessionExpiredError } from '../api/SessionExpiredError';
 import { resolveSourceLocation } from './resolveSourceLocation';
 
 export type SilentErrorCode =
+  | 'CLIENT_JS_CRASH'
   | 'CLIENT_UNHANDLED_ERROR'
   | 'CLIENT_UNHANDLED_REJECTION'
   | 'CLIENT_HANDLED_API_FAILURE';
@@ -15,8 +16,8 @@ export type SilentErrorCode =
 // לא להציף את טבלת התקלות ב"רעש" לא רלוונטי
 const NOISE_PATTERNS = [/ResizeObserver loop/i, /Script error\.?$/i];
 
-// תור דיווחים שנכשלו לגמרי (השרת לא היה נגיש בכלל) - נשמר רק כדי לנסות
-// שוב כשהחיבור חוזר. אין כאן שום דבר רגיש: אותם שדות בדיוק שכבר נשלחים
+// כל דיווח נשמר כאן לפני השליחה ונמחק רק אחרי שהשרת קיבל אותו, כדי שלא
+// יאבד כשהשרת לא נגיש או כשהמשתמש מרענן את העמוד באמצע. אין כאן שום דבר רגיש: אותם שדות בדיוק שכבר נשלחים
 // לשרת בכל דיווח רגיל (קוד שגיאה, הודעה, stack trace, URL) - לא טוקן,
 // לא סיסמה, לא תוכן טפסים
 const QUEUE_STORAGE_KEY = 'bugtracker.pendingErrorReports';
@@ -28,6 +29,7 @@ function isNoise(message: string): boolean {
 }
 
 interface QueuedReport {
+  id: string;
   dto: CreateIncidentDto;
   queuedAt: number;
 }
@@ -49,49 +51,33 @@ function writeQueue(queue: QueuedReport[]) {
   }
 }
 
-function enqueue(dto: CreateIncidentDto) {
-  const queue = readQueue();
-  queue.push({ dto, queuedAt: Date.now() });
-  writeQueue(queue);
+function removeFromQueue(id: string) {
+  writeQueue(readQueue().filter((item) => item.id !== id));
 }
 
-async function trySend(dto: CreateIncidentDto): Promise<boolean> {
+function saveToQueue(report: QueuedReport) {
+  writeQueue([...readQueue().filter((item) => item.id !== report.id), report]);
+}
+
+// דיווחים שנשלחים ברגע זה, כדי שהניסיון החוזר התקופתי לא ישלח אותם פעמיים
+const sending = new Set<string>();
+
+async function trySend({ id, dto }: QueuedReport): Promise<boolean> {
+  sending.add(id);
   try {
     await incidentService.create(dto);
+    removeFromQueue(id);
     return true;
   } catch {
     return false;
+  } finally {
+    sending.delete(id);
   }
 }
 
-async function buildDto(
-  errorCode: SilentErrorCode,
-  message: string,
-  stack?: string | null,
-  extraContext?: Record<string, unknown>,
-  traceId?: string
-): Promise<CreateIncidentDto> {
-  const location = await resolveSourceLocation(stack);
-
-  return {
-    tenantId: getReportingTenantId(),
-    errorCode,
-    errorMessage: message,
-    stackTrace: stack ?? null,
-    codeLocationFilePath: location?.filePath ?? null,
-    codeLocationLine: location?.line ?? null,
-    traceId: traceId ?? null,
-    rawPayload: JSON.stringify({
-      url: window.location.href,
-      userAgent: navigator.userAgent,
-      ...extraContext,
-    }),
-  };
-}
-
 // מדווח בשקט ברקע על תקלה - לא משנה את מה שהמשתמש רואה (ההודעה הידידותית
-// שכבר מוצגת לו נשארת כמו שהיא). אם השרת עצמו לא נגיש כרגע (למשל נפילה
-// מוחלטת), הדיווח נשמר מקומית וייעשה עליו ניסיון חוזר כשהחיבור יחזור.
+// שכבר מוצגת לו נשארת כמו שהיא). אם השרת לא נגיש כרגע, הדיווח נשאר שמור
+// בדפדפן וייעשה עליו ניסיון חוזר כשהחיבור יחזור. מחזיר האם השרת קיבל אותו.
 // traceId הוא מזהה המעקב של הבקשה שנכשלה, אם התקלה באה מבקשה (ראו traceIdOf).
 // extraContext מאפשר לצרף פרטים ספציפיים למקרה - למשל איזה אימייל ניסה
 // להתחבר כשהכשל קרה לפני שהיה למשתמש טוקן (כדי לדעת "אצל מי" קרתה הבעיה)
@@ -101,14 +87,37 @@ export async function reportSilentError(
   stack?: string | null,
   extraContext?: Record<string, unknown>,
   traceId?: string
-) {
-  if (!message || isNoise(message)) return;
+): Promise<boolean> {
+  if (!message || isNoise(message)) return false;
 
-  const dto = await buildDto(errorCode, message, stack, extraContext, traceId);
+  const report: QueuedReport = {
+    id: crypto.randomUUID(),
+    queuedAt: Date.now(),
+    dto: {
+      tenantId: getReportingTenantId(),
+      errorCode,
+      errorMessage: message,
+      stackTrace: stack ?? null,
+      traceId: traceId ?? null,
+      rawPayload: JSON.stringify({
+        url: window.location.href,
+        userAgent: navigator.userAgent,
+        // הדיווח יכול להגיע לשרת הרבה אחרי התקלה
+        occurredAt: new Date().toISOString(),
+        ...extraContext,
+      }),
+    },
+  };
 
-  trySend(dto).then((ok) => {
-    if (!ok) enqueue(dto);
-  });
+  // נשמר עוד לפני פענוח המיקום, שמוריד קובץ גדול ויכול להימשך
+  sending.add(report.id);
+  saveToQueue(report);
+  const location = await resolveSourceLocation(stack);
+  report.dto.codeLocationFilePath = location?.filePath ?? null;
+  report.dto.codeLocationLine = location?.line ?? null;
+  saveToQueue(report);
+
+  return trySend(report);
 }
 
 export function traceIdOf(err: unknown): string | undefined {
@@ -136,17 +145,12 @@ export function reportHandledApiFailure(err: unknown) {
 // ובכל פעם שהדפדפן חוזר online. דיווחים ישנים מדי (מעל 24 שעות) נזרקים
 // בלי ניסיון, כי עד אז הם כבר לא רלוונטיים לאבחון
 export async function flushPendingReports() {
+  const oldest = Date.now() - MAX_QUEUE_AGE_MS;
   const queue = readQueue();
-  if (queue.length === 0) return;
+  const fresh = queue.filter((item) => item.queuedAt > oldest);
+  if (fresh.length < queue.length) writeQueue(fresh);
 
-  const now = Date.now();
-  const fresh = queue.filter((item) => now - item.queuedAt < MAX_QUEUE_AGE_MS);
-
-  const stillPending: QueuedReport[] = [];
-  for (const item of fresh) {
-    const ok = await trySend(item.dto);
-    if (!ok) stillPending.push(item);
+  for (const report of fresh) {
+    if (!sending.has(report.id)) await trySend(report);
   }
-
-  writeQueue(stillPending);
 }

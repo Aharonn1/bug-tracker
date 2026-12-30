@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { incidentService } from '../api/incidentService';
 import { ErrorBoundary } from './ErrorBoundary';
 
 vi.mock('../api/incidentService', () => ({
@@ -35,6 +36,21 @@ describe('ErrorBoundary', () => {
 
     expect(screen.getByText('משהו השתבש בעמוד')).toBeInTheDocument();
     expect(screen.getByText('רענן את הדף')).toBeInTheDocument();
+
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('tells the user that the crash is saved when the server cannot be reached', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(incidentService.create).mockRejectedValueOnce(new Error('offline'));
+
+    render(
+      <ErrorBoundary>
+        <ThrowingComponent />
+      </ErrorBoundary>
+    );
+
+    expect(await screen.findByText(/התקלה נשמרה ותדווח אוטומטית/)).toBeInTheDocument();
 
     consoleErrorSpy.mockRestore();
   });
