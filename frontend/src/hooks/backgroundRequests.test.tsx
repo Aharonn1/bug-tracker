@@ -16,7 +16,7 @@ const hub = vi.hoisted(() => ({
 
 vi.mock('@microsoft/signalr', () => {
   const connection = {
-    on: () => {},
+    on: (_event: string, fn: () => void) => { hub.handlers.newIncident = fn; },
     onreconnecting: (fn: () => void) => { hub.handlers.reconnecting = fn; },
     onreconnected: (fn: () => void) => { hub.handlers.reconnected = fn; },
     onclose: (fn: () => void) => { hub.handlers.close = fn; },
@@ -121,6 +121,19 @@ describe('background requests of one open tab', () => {
     act(() => hub.handlers.reconnected());
     await advance(1000);
     expect(countOf('new-count')).toBe(1);
+  });
+
+  it('refreshes at once on a new fault, and joins a burst of faults into one more refresh', async () => {
+    renderHook(() => useNewIncidentsCount(useIncidentPushUpdates()), { wrapper: wrapper() });
+    await advance(10_000);
+
+    requests = [];
+    act(() => { for (let i = 0; i < 50; i++) hub.handlers.newIncident(); });
+    await advance(1000);
+    expect(countOf('new-count')).toBe(1);
+
+    await advance(10_000);
+    expect(countOf('new-count')).toBe(2);
   });
 });
 

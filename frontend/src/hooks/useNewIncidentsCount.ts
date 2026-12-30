@@ -16,10 +16,9 @@ const INITIAL_DELAY_MS = 5000;
 // שקורא ל-hook כבר סימן בשרת "נצפה" (ראו App.tsx) - אין טעם לחכות
 // לפולינג הבא כדי שהתג ייעלם, וגם לא צריך קריאת רשת נוספת בשביל זה
 //
-// pushCoversAll - האם ה-push מחובר ומכסה את כל מה שהמשתמש רואה. כשהוא לא
-// מחובר (למשל WebSocket חסום) חוזרים לפולינג המהיר
-export function useNewIncidentsCount(pushCoversAll: boolean) {
-  const pollInterval = pushCoversAll ? POLL_INTERVAL_WITH_PUSH_MS : POLL_INTERVAL_MS;
+// כשה-push לא מחובר (למשל WebSocket חסום) חוזרים לפולינג המהיר
+export function useNewIncidentsCount(pushConnected: boolean) {
+  const pollInterval = pushConnected ? POLL_INTERVAL_WITH_PUSH_MS : POLL_INTERVAL_MS;
   const queryClient = useQueryClient();
   const [initialDelayElapsed, setInitialDelayElapsed] = useState(false);
 
