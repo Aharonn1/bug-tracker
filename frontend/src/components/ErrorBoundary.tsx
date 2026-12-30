@@ -1,8 +1,6 @@
 import React from 'react';
-import { incidentService } from '../api/incidentService';
-import { getReportingTenantId } from '../utils/tenant';
+import { reportSilentError } from '../utils/errorReporting';
 import { isStaleBundleSuspected } from '../utils/versionCheck';
-import { resolveSourceLocation } from '../utils/resolveSourceLocation';
 
 interface Props {
   children: React.ReactNode;
@@ -10,49 +8,31 @@ interface Props {
 
 interface State {
   error: Error | null;
-  reported: boolean;
+  report: 'sending' | 'sent' | 'saved';
 }
 
+const REPORT_MESSAGES: Record<State['report'], string> = {
+  sending: 'מנסים לדווח את התקלה...',
+  sent: 'התקלה דווחה אוטומטית לצוות התמיכה.',
+  saved: 'אין כרגע חיבור לשרת. התקלה נשמרה ותדווח אוטומטית כשהחיבור יחזור.',
+};
+
 export class ErrorBoundary extends React.Component<Props, State> {
-  state: State = { error: null, reported: false };
+  state: State = { error: null, report: 'sending' };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
     return { error };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    // componentDidCatch עצמו לא async (React לא ממתין לו בכל מקרה) - הפענוח
-    // הא-סינכרוני קורה בתוך helper נפרד, ולא חוסם את שאר מחזור החיים
-    this.reportError(error, info);
-  }
-
-  private async reportError(error: Error, info: React.ErrorInfo) {
-    const location = await resolveSourceLocation(error.stack);
-
-    incidentService
-      .create({
-        tenantId: getReportingTenantId(),
-        errorCode: 'CLIENT_JS_CRASH',
-        errorMessage: error.message || 'שגיאת JavaScript לא מזוהה בצד הלקוח',
-        stackTrace: error.stack ?? null,
-        codeLocationFilePath: location?.filePath ?? null,
-        codeLocationLine: location?.line ?? null,
-        rawPayload: JSON.stringify({
-          componentStack: info.componentStack,
-          url: window.location.href,
-          userAgent: navigator.userAgent,
-          ...(isStaleBundleSuspected() ? { suspectedStaleBundle: true } : {}),
-        }),
-      })
-      .then(() => this.setState({ reported: true }))
-      .catch(() => {
-        // אם גם דיווח התקלה נכשל (למשל השרת עצמו לא זמין), אין מה לעשות
-        // מעבר להצגת המסך הידידותי - לפחות המשתמש לא נשאר מול מסך לבן
-      });
+    reportSilentError('CLIENT_JS_CRASH', error.message || 'שגיאת JavaScript לא מזוהה בצד הלקוח', error.stack, {
+      componentStack: info.componentStack,
+      ...(isStaleBundleSuspected() ? { suspectedStaleBundle: true } : {}),
+    }).then((sent) => this.setState({ report: sent ? 'sent' : 'saved' }));
   }
 
   render() {
-    const { error, reported } = this.state;
+    const { error, report } = this.state;
 
     if (!error) return this.props.children;
 
@@ -84,7 +64,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
             משהו השתבש בעמוד
           </h1>
           <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#94a3b8', lineHeight: 1.7 }}>
-            אירעה שגיאה בלתי צפויה בצד הדפדפן. {reported ? 'התקלה דווחה אוטומטית לצוות התמיכה.' : 'מנסים לדווח את התקלה...'}
+            אירעה שגיאה בלתי צפויה בצד הדפדפן. {REPORT_MESSAGES[report]}
             {' '}הנתונים שמילאת בטופס עדיין עשויים להישמר — מומלץ לרענן את הדף.
           </p>
           <button
