@@ -99,7 +99,7 @@ builder.Services.AddRateLimiter(options =>
         // חיבור זמן-אמת הוא בקשה אחת שנשארת פתוחה כל עוד הטאב פתוח. בלי ההחרגה,
         // 60 טאבים פתוחים תפסו את כל התקרה והשרת הפסיק לענות לכולם
         ? RateLimitPartition.GetNoLimiter("realtime")
-        : ReportRateLimits.ConcurrencyPartition(ctx) ?? RateLimitPartition.GetConcurrencyLimiter("global", _ => new ConcurrencyLimiterOptions
+        : ReportRateLimits.ConcurrencyPartition(ctx) ?? SignInRateLimits.ConcurrencyPartition(ctx) ?? RateLimitPartition.GetConcurrencyLimiter("global", _ => new ConcurrencyLimiterOptions
         {
             PermitLimit = globalConcurrencyLimit,
             QueueLimit = 20,
@@ -111,7 +111,7 @@ builder.Services.AddRateLimiter(options =>
         perIpLimiter, ReportRateLimits.CreateSignedInLimiter(), concurrencyLimiter);
 
     // מחמירה יותר - login/register (הגנת brute-force על סיסמאות)
-    options.AddPolicy("auth", ctx =>
+    options.AddPolicy(SignInRateLimits.PolicyName, ctx =>
         RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
         {
             PermitLimit = 10,

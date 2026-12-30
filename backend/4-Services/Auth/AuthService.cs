@@ -37,6 +37,17 @@ public class AuthService(
     // (ראו LoginAsync) כדי לא לחשוף קיום/אי-קיום חשבון דרך זמן תגובה
     private static readonly string DummyPasswordHash = Hasher.HashPassword(new User(), "dummy-password-for-timing-equalization-only");
 
+    // בדיקת סיסמה איטית בכוונה ותופסת ליבה שלמה. כשרבים נכנסים יחד בודקים לפי התור, אחת
+    // לכל ליבה: אחרת כולן מתחלקות באותו מעבד, כולם מסיימים רק בסוף, ומי שכבר עובד באתר נתקע
+    private static readonly SemaphoreSlim PasswordCheckTurn = new(Environment.ProcessorCount);
+
+    private static async Task<T> InPasswordTurnAsync<T>(Func<T> check, CancellationToken ct)
+    {
+        await PasswordCheckTurn.WaitAsync(ct);
+        try { return check(); }
+        finally { PasswordCheckTurn.Release(); }
+    }
+
     // ברירות מחדל: 5 ניסיונות כושלים נועלים את החשבון ל-15 דקות. זו הגנה
     // עצמאית לגמרי מה-rate limiter הגלובלי (שפועל לפי IP, ראו Program.cs) -
     // תוקף עם הרבה כתובות IP/פרוקסי יכול לעקוף הגבלה לפי-IP בקלות יחסית,
@@ -206,7 +217,7 @@ public class AuthService(
             // בלי זה, "אימייל לא קיים" חוזר כמעט מיידית בעוד "סיסמה שגויה"
             // (למטה) כולל PBKDF2 יקר בכוונה - פער תזמון מדיד שחושף קיום/אי-קיום
             // חשבון, גם כששתי התשובות זהות לגמרי בתוכן ובקוד הסטטוס
-            Hasher.VerifyHashedPassword(new User(), DummyPasswordHash, dto.Password);
+            await InPasswordTurnAsync(() => Hasher.VerifyHashedPassword(new User(), DummyPasswordHash, dto.Password), ct);
             await LogAttemptAsync(dto.Email, LoginAttemptOutcome.UnknownEmail, CurrentTenantIdOrNull(), ct);
             throw new InvalidCredentialsException();
         }
@@ -221,9 +232,9 @@ public class AuthService(
             throw new AccountLockedException(accounts.Min(u => u.LockedOutUntil!.Value) - now);
         }
 
-        var matches = unlocked
+        var matches = await InPasswordTurnAsync(() => unlocked
             .Where(u => Hasher.VerifyHashedPassword(u, u.PasswordHash, dto.Password) != PasswordVerificationResult.Failed)
-            .ToList();
+            .ToList(), ct);
 
         // אותה שגיאה בדיוק בין "משתמש לא קיים" ל"סיסמה שגויה" בכוונה - כדי לא
         // לחשוף לתוקף פוטנציאלי אילו כתובות אימייל בכלל רשומות במערכת
