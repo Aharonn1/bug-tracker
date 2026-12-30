@@ -160,9 +160,7 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
   // תוספת לצד הפולינג הקיים (לא תחליף) - ראו הערה בתוך ה-hook עצמו
   const pushConnected = useIncidentPushUpdates();
   const isSiteAdmin = user.role === UserRole.SiteAdmin;
-  // השרת דוחף רק לקבוצת המשרד של המשתמש, ו-SiteAdmin סופר תקריות מכל
-  // המשרדים - אז אצלו ה-push לא מכסה הכל והפולינג נשאר מהיר
-  const { newCount, resetToZero } = useNewIncidentsCount(pushConnected && !isSiteAdmin);
+  const { newCount, resetToZero } = useNewIncidentsCount(pushConnected);
   const { officesOpenCount, blockedIpsCount } = useSiteAdminBadgeCounts(isSiteAdmin);
 
   // מסמן "נצפה" פעם אחת בלבד לכל "ביקור" בתוך מסך התקריות - לא בכל קליק

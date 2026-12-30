@@ -11,6 +11,10 @@ const HUB_URL = `${API_BASE_URL}/hubs/incidents`;
 const RECONNECT_DELAYS_MS = [1000, 5000, 15_000, 30_000];
 const MAX_RECONNECT_DELAY_MS = 60_000;
 
+// ה-SiteAdmin מקבל עדכון על תקלות של כל המשרדים. כשהרבה מגיעות יחד, העדכון
+// הראשון מרענן מיד והבאים מתאחדים, אחרת כל תקלה הייתה טוענת מחדש את כל הרשימות
+const MIN_REFRESH_INTERVAL_MS = 3000;
+
 function reconnectDelayMs(previousAttempts: number): number {
   const base = RECONNECT_DELAYS_MS[previousAttempts] ?? MAX_RECONNECT_DELAY_MS;
   return base * (0.5 + Math.random());
@@ -47,10 +51,24 @@ export function useIncidentPushUpdates(): boolean {
     // מרעננים גם את התג (newIncidentsCount) וגם את הרשימה עצמה (incidents) -
     // כך תקרית חדשה מופיעה כמעט-מיידית גם למי שכבר על מסך התקריות, לא רק
     // מעדכנת תג בניווט שהוא יבחין בו רק בביקור הבא
-    connection.on('newIncident', () => {
+    let refreshTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    let refreshAgain = false;
+    const refresh = () => {
+      if (refreshTimeoutId !== undefined) {
+        refreshAgain = true;
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ['newIncidentsCount'] });
+      queryClient.invalidateQueries({ queryKey: ['officesOpenCount'] });
       queryClient.invalidateQueries({ queryKey: ['incidents'] });
-    });
+      refreshTimeoutId = setTimeout(() => {
+        refreshTimeoutId = undefined;
+        if (!refreshAgain) return;
+        refreshAgain = false;
+        refresh();
+      }, MIN_REFRESH_INTERVAL_MS);
+    };
+    connection.on('newIncident', refresh);
 
     let disposed = false;
     const updateConnected = (value: boolean) => {
@@ -62,8 +80,7 @@ export function useIncidentPushUpdates(): boolean {
     connection.onreconnected(() => {
       updateConnected(true);
       // תקריות שנוצרו בזמן הניתוק לא נדחפו אלינו
-      queryClient.invalidateQueries({ queryKey: ['newIncidentsCount'] });
-      queryClient.invalidateQueries({ queryKey: ['incidents'] });
+      refresh();
     });
 
     let retryTimeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -78,6 +95,7 @@ export function useIncidentPushUpdates(): boolean {
     return () => {
       disposed = true;
       clearTimeout(retryTimeoutId);
+      clearTimeout(refreshTimeoutId);
       connection.stop();
     };
   }, [queryClient]);

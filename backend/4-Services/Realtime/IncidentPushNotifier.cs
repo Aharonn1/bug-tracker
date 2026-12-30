@@ -8,5 +8,5 @@ namespace MyBackendApi.Services.Realtime;
 public class IncidentPushNotifier(IHubContext<IncidentHub> hubContext)
 {
     public Task NotifyNewIncidentAsync(string tenantId) =>
-        hubContext.Clients.Group(tenantId).SendAsync("newIncident");
+        hubContext.Clients.Groups(tenantId, IncidentHub.SiteAdminsGroup).SendAsync("newIncident");
 }

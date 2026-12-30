@@ -33,7 +33,7 @@ export const useIncidents = () => {
   });
 
   // אותו מפתח-אב ('incidents') כמו הרשימה, כדי שגם ה-push ירענן את הספירות.
-  // הפולינג נדרש ל-SiteAdmin: אליו השרת לא דוחף תקלות של משרדים אחרים
+  // הפולינג הוא רשת ביטחון למקרה שה-push לא מחובר
   const { data: stats, refetch: refetchStats } = useQuery({
     queryKey: [...statsKey, filters.unresolvedOnly],
     queryFn: () => incidentService.getStats(filters.unresolvedOnly),
