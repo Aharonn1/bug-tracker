@@ -9,6 +9,7 @@ import { colors, radius, severityPalette, shadow, spacing } from '../styles/them
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { Pager } from '../components/ui/Pager';
 import { InfoButton } from '../components/ui/InfoButton';
+import { OfficeInternetHistory } from '../components/OfficeInternetHistory';
 import { ProviderCredit } from '../components/ui/ProviderCredit';
 import { MetricInfoModal } from '../components/ui/MetricInfoModal';
 import { TENANT_DISPLAY_NAMES, getEmployeeReporters } from '../constants/tenantDisplayNames';
@@ -319,6 +320,7 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
             ))}
           </div>
 
+          <OfficeInternetHistory tenantId={office.tenantId} />
           <OfficeIncidents tenantId={office.tenantId} />
         </div>
       )}

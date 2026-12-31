@@ -1,4 +1,4 @@
-import type { ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
+import type { ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, OfficeInternetNowDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
 import { EXTERNAL_PING_ATTEMPTS } from '../hooks/useTelemetryProbe';
 import { colors } from '../styles/theme';
 import { describeGatewayStatus } from './describeConnection';
@@ -11,6 +11,7 @@ export interface InternetCheck {
   download: SpeedResult | null;
   upload: SpeedResult | null;
   gateway: GatewayDiagnosticResult | null;
+  office: OfficeInternetNowDto | null;
 }
 
 export interface InternetVerdict {
@@ -25,11 +26,14 @@ const MIN_PING_FAILURES = 2;
 const SLOW_DOWNLOAD_MBPS = 3;
 const SLOW_UPLOAD_MBPS = 1;
 
+const hasNetworkProblem = (metrics: ClientTelemetryProbeDto) =>
+  metrics.latencyMs >= SLOW_LATENCY_MS || metrics.pingFailures >= MIN_PING_FAILURES;
+
 const dropped = (r: SpeedResult) => r.successCount < r.totalAttempts;
 
 // שורה אחת שעונה על "האינטרנט שלי בסדר, ואם לא, אצל מי הבעיה", מהחמור לקל
 export function summarizeInternet({ metrics, report, download, upload, gateway }: InternetCheck): InternetVerdict {
-  if (metrics && report && (metrics.latencyMs >= SLOW_LATENCY_MS || metrics.pingFailures >= MIN_PING_FAILURES)) {
+  if (metrics && report && hasNetworkProblem(metrics)) {
     return {
       title: report.summaryTitle,
       text: report.actionableRecommendation,
@@ -85,6 +89,20 @@ export function summarizeInternet({ metrics, report, download, upload, gateway }
   return { title: 'האינטרנט שלך תקין', text: 'המהירות, זמן התגובה והיציבות טובים לעבודה רגילה.', color: colors.successSoft };
 }
 
+// "רק אצלי או בכל המשרד". ההשוואה היא של זמן תגובה וניתוקים, שנבדקים אצל כולם בכל כניסה לאתר
+export function compareToOffice({ metrics, report, office }: Pick<InternetCheck, 'metrics' | 'report' | 'office'>): string {
+  if (!office) return 'לא ניתן להשוות כרגע.';
+  const { colleaguesChecked: checked, colleaguesWithProblem: bad } = office;
+  if (checked === 0) return 'אין למי להשוות: אף עובד אחר מהמשרד לא נבדק בשעה האחרונה דרך אותו ספק.';
+
+  const mine = metrics !== null && report !== null && hasNetworkProblem(metrics) && report.isIssueLocalToClient;
+  const others = `${bad} מתוך ${checked} עובדים אחרים שנבדקו בשעה האחרונה`;
+  if (mine && bad === 0) return `כנראה רק אצלך: אין בעיה אצל ${checked} עובדים אחרים שנבדקו בשעה האחרונה. כדאי לבדוק את המחשב, הכבל או ה-Wi-Fi שלך.`;
+  if (mine) return `לא רק אצלך: גם אצל ${others} יש בעיה. כדאי לבדוק את הנתב או לפנות לספק.`;
+  if (bad > 0) return `אצלך תקין, אבל אצל ${others} יש בעיה.`;
+  return `תקין גם אצלך וגם אצל ${checked} עובדים אחרים שנבדקו בשעה האחרונה.`;
+}
+
 // null = לא התקבלה אף תשובה
 export const formatPing = (latencyMs: number | null | undefined, failures: number, attempts: number) =>
   latencyMs === null || latencyMs === undefined || failures >= attempts ? 'אין תגובה' : `${Math.round(latencyMs)}ms`;
@@ -123,6 +141,7 @@ export function buildInternetReport(check: InternetCheck, checkedAt: Date): stri
     ['מהירות הורדה', speedText(check.download)],
     ['מהירות העלאה', speedText(check.upload)],
     ...(check.metrics ? pingRows(check.metrics) : []),
+    ['המשרד', compareToOffice(check)],
     ['מערכות חיצוניות', check.gateway ? describeGatewayStatus(check.gateway.status).label : 'נט המשפט לא נבדק'],
   ];
   return [

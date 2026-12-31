@@ -35,6 +35,9 @@ public class AppDbContext(
 
     public DbSet<AzureHealthNarrative> AzureHealthNarratives => Set<AzureHealthNarrative>();
 
+    // בלי HasQueryFilter: ראו InternetCheck
+    public DbSet<InternetCheck> InternetChecks => Set<InternetCheck>();
+
     // אותה סיבה שוב - לוג תפעולי חוצה-לקוחות (ראו הסבר ב-DeploymentRecord)
     public DbSet<DeploymentRecord> DeploymentRecords => Set<DeploymentRecord>();
 

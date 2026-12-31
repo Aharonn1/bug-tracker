@@ -416,6 +416,8 @@ builder.Services.AddHostedService<ClaudeCodeUpdateCheckWorker>();
 
 builder.Services.AddSingleton<InternetProviderDirectory>();
 builder.Services.AddHostedService<InternetProviderListWorker>();
+builder.Services.AddScoped<InternetCheckService>();
+builder.Services.AddHostedService<InternetCheckCleanupWorker>();
 
 // ==========================================
 // 7. HSTS - תצורה מפורשת

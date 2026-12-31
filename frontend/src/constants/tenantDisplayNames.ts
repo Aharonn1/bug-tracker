@@ -22,6 +22,9 @@ export function getTenantDisplayName(tenantId: string, subsystem?: string | null
   if (subsystem === 'Azure Platform') {
     return 'תשתית Azure (לא משרד)';
   }
+  if (subsystem === 'Internet Provider') {
+    return 'ספק אינטרנט (לא משרד)';
+  }
   return TENANT_DISPLAY_NAMES[tenantId] ?? tenantId;
 }
 

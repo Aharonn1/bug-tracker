@@ -380,6 +380,14 @@ public class IncidentService(
             existing.LastTraceId = ValidTraceId(dto.TraceId) ?? existing.LastTraceId;
             RemoveFromQueueOnSave(pendingReportId);
 
+            // בכל תקלה של הספק נפגעים משרדים אחרים, והרשימה הישנה הייתה מטעה
+            if (dto.ErrorCode == InternetCheckService.ProviderFaultCode)
+            {
+                var details = await context.Set<IncidentDetailPayload>().IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(d => d.IncidentId == existing.IncidentId, ct);
+                if (details is not null) details.RawPayload = dto.RawPayload;
+            }
+
             // תקלה שסומנה כפתורה וחזרה נפתחת מחדש. ResolutionNotes נשאר, כדי
             // שיראו מה נוסה בפעם הקודמת. דיווח שהתקבל לפני הסגירה ורק עובד
             // אחריה הוא לא חזרה של התקלה

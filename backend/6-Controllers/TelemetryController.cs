@@ -29,6 +29,7 @@ public class TelemetryController(
     AzureLiveHealthNarrativeService liveHealthNarrativeService,
     DiagnosticPlugins diagnosticPlugins,
     InternetProviderDirectory internetProviders,
+    InternetCheckService internetChecks,
     ICurrentTenantProvider tenantProvider,
     ICurrentUserProvider currentUserProvider,
     ILogger<TelemetryController> logger) : ControllerBase
@@ -60,6 +61,31 @@ public class TelemetryController(
         var address = TrustedClientIp.Resolve(HttpContext);
         return Ok(new InternetProviderDto(internetProviders.Find(address), address, internetProviders.LoadError));
     }
+
+    [HttpPost("speed-check")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SaveSpeedCheck([FromBody] SpeedCheckDto dto, CancellationToken ct)
+    {
+        await internetChecks.RecordSpeedAsync(
+            tenantProvider.TenantId, currentUserProvider.UserId!.Value, TrustedClientIp.Resolve(HttpContext), dto, ct);
+        return NoContent();
+    }
+
+    // "רק אצלי או בכל המשרד". מחזיר מספרים בלבד, בלי מי
+    [HttpGet("my-office-internet")]
+    [Authorize]
+    [ProducesResponseType(typeof(OfficeInternetNowDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetMyOfficeInternet(CancellationToken ct) =>
+        Ok(await internetChecks.GetOfficeNowAsync(
+            tenantProvider.TenantId, currentUserProvider.UserId!.Value, TrustedClientIp.Resolve(HttpContext), ct));
+
+    [HttpGet("office-internet-history")]
+    [Authorize]
+    [ProducesResponseType(typeof(OfficeInternetHistoryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> GetOfficeInternetHistory([FromQuery] string tenantId, CancellationToken ct) =>
+        currentUserProvider.IsSiteAdmin ? Ok(await internetChecks.GetOfficeHistoryAsync(tenantId, ct)) : Forbid();
 
     // בדיקת מהירות הורדה. מהשרת הזה ולא מקובץ באתר הסטטי: משם נמדדו 25Mbps בחיבור של 95
     [HttpGet("download-test")]
@@ -108,6 +134,11 @@ public class TelemetryController(
         CancellationToken ct)
     {
         var report = analysisService.AnalyzeClientMetrics(dto);
+
+        if (currentUserProvider.UserId is { } userId)
+        {
+            await internetChecks.RecordProbeAsync(tenantProvider.TenantId, userId, TrustedClientIp.Resolve(HttpContext), dto, report, ct);
+        }
 
         if (report.StatusColor == "Red")
         {

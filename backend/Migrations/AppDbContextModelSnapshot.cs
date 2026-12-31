@@ -359,6 +359,17 @@ namespace MyBackendApi.Migrations
                             SeverityLevel = (byte)3,
                             Subsystem = "BackendApi",
                             TenantId = ""
+                        },
+                        new
+                        {
+                            ErrorCode = "INTERNET_PROVIDER_FAULT",
+                            Category = "Client-Side/Network",
+                            CreatedAt = new DateTime(2026, 12, 31, 0, 0, 0, 0, DateTimeKind.Utc),
+                            HebrewDescription = "כמה משרדים שונים של אותו ספק אינטרנט איטיים או מתנתקים באותו זמן - כנראה תקלה אצל הספק, לא אצלנו ולא אצל הלקוחות",
+                            ResolutionPlaybook = "1. שם הספק מופיע בהודעת השגיאה, ורשימת המשרדים שנפגעו מופיעה בחלון הזה. 2. לבדוק באתר הספק או בטלפון אם יש תקלה ידועה. 3. לעדכן את המשרדים שהתקלה אצל הספק, כדי שלא יאתחלו ציוד ולא יפתחו פניות. 4. לסגור כשבסקירת משרדים אין יותר בעיות חדשות.",
+                            SeverityLevel = (byte)3,
+                            Subsystem = "Internet Provider",
+                            TenantId = ""
                         });
                 });
 
@@ -466,6 +477,58 @@ namespace MyBackendApi.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("IncidentReporters", (string)null);
+                });
+
+            modelBuilder.Entity("MyBackendApi.Models.Entities.InternetCheck", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CheckedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<double?>("DownloadMbps")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("LatencyMs")
+                        .HasColumnType("float");
+
+                    b.Property<int>("PingAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PingFailures")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Problem")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<double?>("UploadMbps")
+                        .HasColumnType("float");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CheckedAt");
+
+                    b.HasIndex("Provider", "CheckedAt");
+
+                    b.HasIndex("TenantId", "CheckedAt");
+
+                    b.ToTable("InternetChecks", (string)null);
                 });
 
             modelBuilder.Entity("MyBackendApi.Models.Entities.LoginAttempt", b =>

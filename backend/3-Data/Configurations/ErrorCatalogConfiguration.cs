@@ -115,5 +115,17 @@ public class ErrorCatalogConfiguration : IEntityTypeConfiguration<ErrorCatalog>
             TenantId = string.Empty,
             CreatedAt = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)
         });
+
+        builder.HasData(new ErrorCatalog
+        {
+            ErrorCode = "INTERNET_PROVIDER_FAULT",
+            Category = "Client-Side/Network",
+            Subsystem = "Internet Provider",
+            SeverityLevel = IncidentSeverity.High,
+            HebrewDescription = "כמה משרדים שונים של אותו ספק אינטרנט איטיים או מתנתקים באותו זמן - כנראה תקלה אצל הספק, לא אצלנו ולא אצל הלקוחות",
+            ResolutionPlaybook = "1. שם הספק מופיע בהודעת השגיאה, ורשימת המשרדים שנפגעו מופיעה בחלון הזה. 2. לבדוק באתר הספק או בטלפון אם יש תקלה ידועה. 3. לעדכן את המשרדים שהתקלה אצל הספק, כדי שלא יאתחלו ציוד ולא יפתחו פניות. 4. לסגור כשבסקירת משרדים אין יותר בעיות חדשות.",
+            TenantId = string.Empty,
+            CreatedAt = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)
+        });
     }
 }
