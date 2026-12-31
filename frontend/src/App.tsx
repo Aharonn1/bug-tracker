@@ -9,6 +9,7 @@ import { useSiteAdminBadgeCounts } from './hooks/useSiteAdminBadgeCounts';
 import { userService } from './api/userService';
 import type { AuthUser } from './types/auth.types';
 import { UserRole } from './types/auth.types';
+import { useScheduledInternetReport } from './hooks/useScheduledInternetReport';
 import { ConnectionDiagnosticBanner } from './components/ConnectionDiagnosticBanner';
 import { DbOutageBanner } from './components/DbOutageBanner';
 import { NewVersionBanner } from './components/NewVersionBanner';
@@ -160,6 +161,8 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
 
   // תוספת לצד הפולינג הקיים (לא תחליף) - ראו הערה בתוך ה-hook עצמו
   const pushConnected = useIncidentPushUpdates();
+  // במסך עצמו הבדיקה כבר רצה, ושתיים יחד היו מאטות זו את זו
+  useScheduledInternetReport(currentView !== 'my-internet');
   const isSiteAdmin = user.role === UserRole.SiteAdmin;
   const { newCount, resetToZero } = useNewIncidentsCount(pushConnected);
   const { officesOpenCount, blockedIpsCount } = useSiteAdminBadgeCounts(isSiteAdmin);

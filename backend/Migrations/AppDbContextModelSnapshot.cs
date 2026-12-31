@@ -487,11 +487,21 @@ namespace MyBackendApi.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<bool>("Automatic")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("CheckedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<double?>("DownloadMbps")
                         .HasColumnType("float");
+
+                    b.Property<double?>("ExternalLatencyMs")
+                        .HasColumnType("float");
+
+                    b.Property<string>("GatewayStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<double?>("LatencyMs")
                         .HasColumnType("float");
@@ -519,6 +529,10 @@ namespace MyBackendApi.Migrations
 
                     b.Property<int>("UserId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Verdict")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
 

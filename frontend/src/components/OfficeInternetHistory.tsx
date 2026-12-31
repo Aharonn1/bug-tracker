@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { telemetryService } from '../api/telemetryService';
 import { colors, radius, spacing } from '../styles/theme';
+import type { InternetReportDto } from '../types/telemetry.types';
+import { describeGatewayStatus } from '../utils/describeConnection';
 import { byHourOfDay, describePattern, hourLabel, type HourOfDay } from '../utils/internetHistory';
 
 const PLOT_HEIGHT = 90;
@@ -51,6 +53,44 @@ const HourChart: React.FC<{ hours: HourOfDay[] }> = ({ hours }) => {
 
 const format = (value: number | null, unit: string) => (value === null ? 'לא נבדק' : `${Math.round(value)} ${unit}`);
 
+const REPORT_COLUMNS = ['מתי', 'תוצאה', 'הורדה', 'העלאה', 'זמן תגובה', 'ניתוקים', 'נט המשפט', 'ספק', 'מי נבדק'];
+
+const reportCells = (r: InternetReportDto) => [
+  new Date(r.checkedAt).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+  r.verdict,
+  format(r.downloadMbps, 'Mbps'),
+  format(r.uploadMbps, 'Mbps'),
+  format(r.latencyMs, 'ms'),
+  `${r.pingFailures} מתוך ${r.pingAttempts}`,
+  r.gatewayStatus ? describeGatewayStatus(r.gatewayStatus).label : 'לא נבדק',
+  r.provider ?? 'לא ידוע',
+  `${r.userName ?? 'לא ידוע'}${r.automatic ? '' : ' (ידני)'}`,
+];
+
+const Reports: React.FC<{ reports: InternetReportDto[] }> = ({ reports }) => (
+  <div style={{ marginTop: spacing.md }}>
+    <div style={{ fontSize: '12.5px', fontWeight: 600, color: colors.textSecondary, marginBottom: '6px' }}>דוחות שנשמרו ({reports.length})</div>
+    {reports.length === 0 ? (
+      <p style={{ margin: 0, fontSize: '12.5px', color: colors.textFaint }}>עוד אין דוחות. הם נשמרים לבד 3 פעמים ביום, כשהאתר פתוח אצל מישהו במשרד.</p>
+    ) : (
+      <div style={{ maxHeight: '280px', overflow: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+          <thead>
+            <tr>{REPORT_COLUMNS.map((c) => <th key={c} style={{ padding: '6px 8px', color: colors.textFaint, fontWeight: 600, position: 'sticky', top: 0, backgroundColor: colors.surface }}>{c}</th>)}</tr>
+          </thead>
+          <tbody>
+            {reports.map((r) => (
+              <tr key={r.id} style={{ borderTop: `1px solid ${colors.borderSubtle}` }}>
+                {reportCells(r).map((cell, i) => <td key={REPORT_COLUMNS[i]} style={{ padding: '6px 8px', color: colors.textSecondary }}><bdi>{cell}</bdi></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </div>
+);
+
 export const OfficeInternetHistory: React.FC<{ tenantId: string }> = ({ tenantId }) => {
   const { data, error } = useQuery({
     queryKey: ['office-internet-history', tenantId],
@@ -91,6 +131,7 @@ export const OfficeInternetHistory: React.FC<{ tenantId: string }> = ({ tenantId
             </details>
           </>
         )}
+      {data && <Reports reports={data.reports} />}
     </div>
   );
 };

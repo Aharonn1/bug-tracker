@@ -46,6 +46,27 @@ export interface OfficeInternetHistoryDto {
   averageDownloadMbps: number | null;
   averageUploadMbps: number | null;
   hours: { hour: string; checks: number; clientProblems: number; serverProblems: number }[];
+  reports: InternetReportDto[];
+}
+
+// הדוח המלא של המסך "האינטרנט שלי", כפי שנשמר בשרת
+export interface SaveInternetReportDto {
+  verdict: string;
+  automatic: boolean;
+  latencyMs: number | null;
+  externalLatencyMs: number | null;
+  pingAttempts: number;
+  pingFailures: number;
+  downloadMbps: number | null;
+  uploadMbps: number | null;
+  gatewayStatus: string | null;
+}
+
+export interface InternetReportDto extends SaveInternetReportDto {
+  id: number;
+  checkedAt: string;
+  userName: string | null;
+  provider: string | null;
 }
 
 // תוצאת בדיקת שער ממשלתי - תואם ל-GatewayDiagnosticResult בבקאנד

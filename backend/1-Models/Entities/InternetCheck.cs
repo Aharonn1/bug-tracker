@@ -20,13 +20,18 @@ public class InternetCheck
     public string? Provider { get; set; }
     public DateTime CheckedAt { get; set; } = DateTime.UtcNow;
 
-    // null = לא התקבלה תשובה, או שזו שורה של בדיקת מהירות
+    // null = לא התקבלה תשובה
     public double? LatencyMs { get; set; }
     public int PingAttempts { get; set; }
     public int PingFailures { get; set; }
     public InternetProblem Problem { get; set; }
 
-    // רק מהמסך "האינטרנט שלי". השאר מגיע מהבדיקה הקצרה שרצה בכל כניסה לאתר
+    // מכאן: רק בדוח מלא. Verdict הוא הכותרת שהמשתמש רואה, והוא מה שמבדיל דוח מלא
+    // מהבדיקה הקצרה שרצה בכל כניסה לאתר
+    public string? Verdict { get; set; }
+    public bool Automatic { get; set; }
+    public double? ExternalLatencyMs { get; set; }
+    public string? GatewayStatus { get; set; }
     public double? DownloadMbps { get; set; }
     public double? UploadMbps { get; set; }
 }

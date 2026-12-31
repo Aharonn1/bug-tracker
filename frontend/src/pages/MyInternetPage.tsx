@@ -11,7 +11,7 @@ import { useTelemetryProbe } from '../hooks/useTelemetryProbe';
 import { colors, radius, spacing } from '../styles/theme';
 import type { GatewayDiagnosticResult, InternetProviderDto, OfficeInternetNowDto } from '../types/telemetry.types';
 import { describeGatewayStatus } from '../utils/describeConnection';
-import { buildInternetReport, compareToOffice, identityRows, pingRows, summarizeInternet } from '../utils/internetSummary';
+import { buildInternetReport, compareToOffice, identityRows, pingRows, summarizeInternet, toSavedReport } from '../utils/internetSummary';
 import { measureDownload, measureUpload, type SpeedResult } from '../utils/measureSpeed';
 
 const EXPLAIN: MetricExplain = {
@@ -25,7 +25,7 @@ const EXPLAIN: MetricExplain = {
     { q: 'למה המספרים משתנים קצת מבדיקה לבדיקה?', a: 'כי הרשת משותפת לכל המשרד ולכל מה שרץ במחשב. הבדל של כמה Mbps הוא רגיל. "לא יציב" מופיע רק כשההאטה חוזרת לפחות פעמיים באותה בדיקה.' },
     { q: 'איך יודעים מי הספק?', a: 'לפי כתובת האינטרנט שממנה הגעתם. מי שעובד דרך שרת מרוחק או VPN יראה את הספק של השרת, ובטלפון תופיע חברת הסלולר.' },
     { q: 'זו המהירות שאני משלם עליה?', a: 'לא בהכרח. זו המהירות בפועל עד לאתר שלנו, אחרי ה-Wi-Fi והעומס במשרד. את החבילה שנקנתה רק הספק יודע.' },
-    { q: 'התוצאות נשמרות?', a: 'כן, ל-30 יום: מהירות, זמן תגובה, ניתוקים ושם הספק, כדי לזהות בעיה שחוזרת. כתובת ה-IP לא נשמרת איתם. אם זמן התגובה גרוע מאוד או שיש ניתוקים, נרשמת אצלנו תקלה אוטומטית, כמו בבדיקה שרצה בכל כניסה לאתר.' },
+    { q: 'התוצאות נשמרות?', a: 'כן, ל-30 יום: התוצאה, המהירות, זמן התגובה, הניתוקים, שם הספק ומי נבדק, כדי לזהות בעיה שחוזרת. בנוסף, 3 פעמים ביום (מ-9:00, מ-12:00 ומ-15:00) מחשב אחד בכל משרד שהאתר פתוח בו מריץ את הבדיקה לבד ברקע. כתובת ה-IP לא נשמרת איתם. אם זמן התגובה גרוע מאוד או שיש ניתוקים, נרשמת אצלנו תקלה אוטומטית, כמו בבדיקה שרצה בכל כניסה לאתר.' },
   ],
 };
 
@@ -83,15 +83,16 @@ const MyInternetPage: React.FC = () => {
 
     setStep('מזהה את החיבור ובודק זמן תגובה...');
     // כל כרטיס מתמלא ברגע שהתשובה שלו מגיעה, בלי לחכות לסוף הבדיקה
-    const show = async <T,>(answer: Promise<T>, set: (value: T | null) => void) => {
+    const show = async <T,>(answer: Promise<T>, set: (value: T | null) => void): Promise<T | null> => {
       const value = await answer.catch(() => null);
       if (!stopped()) set(value);
+      return value;
     };
     const others = Promise.all([
       show(telemetryService.getNetMishpatStatus(), setGateway),
       show(telemetryService.getMyOfficeInternet(), setOffice),
     ]);
-    await Promise.all([show(telemetryService.getMyInternetProvider(), setIdentity), runProbe()]);
+    const [who, probe] = await Promise.all([show(telemetryService.getMyInternetProvider(), setIdentity), runProbe()]);
     if (stopped()) return;
 
     // בזה אחר זה: יחד הן היו מאטות זו את זו
@@ -118,12 +119,14 @@ const MyInternetPage: React.FC = () => {
     }
 
     setStep('מסיים את בדיקת נט המשפט...');
-    await others;
+    const [gatewayNow, officeNow] = await others;
     if (stopped()) return;
-    if (downloaded || uploaded) {
-      // להיסטוריה בלבד: כישלון בשמירה לא משנה למשתמש כלום
-      telemetryService.saveSpeedCheck(downloaded?.mbps ?? null, uploaded?.mbps ?? null).catch(() => {});
-    }
+    const result = {
+      identity: who, metrics: probe?.metrics ?? null, report: probe?.report ?? null,
+      download: downloaded, upload: uploaded, gateway: gatewayNow, office: officeNow,
+    };
+    // להיסטוריה בלבד: כישלון בשמירה לא משנה למשתמש כלום
+    telemetryService.saveInternetReport(toSavedReport(result, false)).catch(() => {});
     setCheckedAt(new Date());
     setStep(null);
   }, [runProbe]);
