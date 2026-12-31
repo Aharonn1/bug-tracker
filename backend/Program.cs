@@ -126,14 +126,18 @@ builder.Services.AddRateLimiter(options =>
 
     // כל בדיקת מהירות שולחת עד 8 חלקים של עד 2MB. מספיק לכמה עובדים מאותו
     // משרד באותה דקה, בלי שמישהו יציף את השרת בהעלאות
-    options.AddPolicy("upload-test", ctx =>
-        RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = 60,
-            Window = TimeSpan.FromMinutes(1),
-            SegmentsPerWindow = 4,
-            QueueLimit = 0,
-        }));
+    // בהורדה המכסה גבוהה יותר, כי גם המעקב החי מוריד קובץ קטן כל 10 שניות
+    foreach (var (policy, perMinute) in new[] { ("upload-test", 60), ("download-test", 120) })
+    {
+        options.AddPolicy(policy, ctx =>
+            RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = perMinute,
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 4,
+                QueueLimit = 0,
+            }));
+    }
 
     // חקירת-AI (RcaAgentService) - בניגוד לכל שאר ה-API, כל קריאה כאן עולה
     // כסף אמיתי ב-Azure OpenAI (ועוד 2 שליפות GitHub). המגבלה הגלובלית

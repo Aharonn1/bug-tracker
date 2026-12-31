@@ -55,6 +55,7 @@ const MyInternetPage: React.FC = () => {
   const [gateway, setGateway] = useState<GatewayDiagnosticResult | null>(null);
   const [download, setDownload] = useState<SpeedResult | null>(null);
   const [upload, setUpload] = useState<SpeedResult | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   // null = הסתיים
   const [step, setStep] = useState<string | null>('מזהה את החיבור...');
@@ -74,6 +75,7 @@ const MyInternetPage: React.FC = () => {
     setGateway(null);
     setDownload(null);
     setUpload(null);
+    setDownloadError(null);
     setUploadError(null);
 
     setStep('מזהה את החיבור ובודק זמן תגובה...');
@@ -84,9 +86,14 @@ const MyInternetPage: React.FC = () => {
 
     // בזה אחר זה: יחד הן היו מאטות זו את זו
     setStep('בודק מהירות הורדה...');
-    const downloaded = await measureDownload();
-    if (stopped()) return;
-    setDownload(downloaded);
+    try {
+      const downloaded = await measureDownload();
+      if (stopped()) return;
+      setDownload(downloaded);
+    } catch (err) {
+      if (stopped()) return;
+      setDownloadError(err instanceof Error ? err.message : 'בדיקת ההורדה נכשלה');
+    }
 
     setStep('בודק מהירות העלאה...');
     try {
@@ -197,7 +204,7 @@ const MyInternetPage: React.FC = () => {
 
       <div style={GRID}>
         <Card title="מהירות הורדה">
-          {download ? <SpeedResultBox direction="download" result={download} /> : <Note>בודק...</Note>}
+          {download ? <SpeedResultBox direction="download" result={download} /> : <Note>{downloadError ?? 'בודק...'}</Note>}
         </Card>
 
         <Card title="מהירות העלאה">

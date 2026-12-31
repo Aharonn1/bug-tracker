@@ -5,13 +5,13 @@ import { isUnstable, measureDownload, measureUpload } from './measureSpeed';
 
 // שרת שמוסר חלק של 100KB בכל intervalMs, עד totalChunks ואז נתקע
 function serve({ intervalMs, totalChunks = Infinity }: { intervalMs: number; totalChunks?: number }) {
-  vi.stubGlobal('fetch', async (_url: string, { signal }: RequestInit) => {
+  vi.spyOn(telemetryService, 'downloadTest').mockImplementation(async (_kb, signal) => {
     let sent = 0;
     const read = () => new Promise((resolve, reject) => {
-      signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
       if (sent++ < totalChunks) setTimeout(() => resolve({ done: false, value: new Uint8Array(100_000) }), intervalMs);
     });
-    return { ok: true, body: { getReader: () => ({ read }) } };
+    return { body: { getReader: () => ({ read }) } } as unknown as Response;
   });
 }
 
@@ -21,7 +21,7 @@ async function finish<T>(run: Promise<T>): Promise<T> {
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 it('reports a slow connection as slow, not as disconnected', async () => {
   serve({ intervalMs: 800 }); // 1Mbps, קובץ של 5MB היה לוקח 42 שניות
@@ -51,10 +51,13 @@ it('sends small uploads on a slow connection and larger ones on a fast one', asy
   expect(upload.mock.lastCall![0].length).toBe(2 * 1024 * 1024);
 });
 
-it('does not call it a disconnection when the server refuses the upload', async () => {
-  vi.spyOn(telemetryService, 'uploadTest').mockRejectedValue(new ApiResponseError('x', 429, 'POST', 't'));
+it('does not call it a disconnection when the server refuses the test', async () => {
+  const tooMany = new ApiResponseError('x', 429, 'POST', 't');
+  vi.spyOn(telemetryService, 'uploadTest').mockRejectedValue(tooMany);
+  vi.spyOn(telemetryService, 'downloadTest').mockRejectedValue(tooMany);
 
   await expect(measureUpload()).rejects.toThrow('נסו שוב בעוד דקה');
+  await expect(measureDownload()).rejects.toThrow('נסו שוב בעוד דקה');
 });
 
 it('notices a jumpy connection that the average hides', () => {

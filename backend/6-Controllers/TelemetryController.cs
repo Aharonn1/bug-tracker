@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -33,6 +34,9 @@ public class TelemetryController(
     ILogger<TelemetryController> logger) : ControllerBase
 {
     private const int MaxUploadTestBytes = 2 * 1024 * 1024 + 1024;
+    private const int MaxDownloadTestKb = 5 * 1024;
+    // אקראי, כדי שאי אפשר יהיה לדחוס אותו בדרך ולקבל מהירות מנופחת
+    private static readonly byte[] DownloadTestChunk = RandomNumberGenerator.GetBytes(64 * 1024);
 
     // פתוח לכל משתמש מחובר (בלי בדיקת IsAdminOrAbove) - בשונה ממדדי ה-Azure
     // התשתיתיים למטה: זו שאלה שרלוונטית לכל עורך דין שמחכה להוריד קובץ
@@ -55,6 +59,33 @@ public class TelemetryController(
     {
         var address = TrustedClientIp.Resolve(HttpContext);
         return Ok(new InternetProviderDto(internetProviders.Find(address), address, internetProviders.LoadError));
+    }
+
+    // בדיקת מהירות הורדה. מהשרת הזה ולא מקובץ באתר הסטטי: משם נמדדו 25Mbps בחיבור של 95
+    [HttpGet("download-test")]
+    [Authorize]
+    [EnableRateLimiting("download-test")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task DownloadTest([FromQuery] int kb, CancellationToken ct)
+    {
+        var remaining = Math.Clamp(kb, 1, MaxDownloadTestKb) * 1024;
+        Response.ContentType = "application/octet-stream";
+        Response.ContentLength = remaining;
+        Response.Headers.CacheControl = "no-store";
+
+        try
+        {
+            while (remaining > 0)
+            {
+                var size = Math.Min(remaining, DownloadTestChunk.Length);
+                await Response.Body.WriteAsync(DownloadTestChunk.AsMemory(0, size), ct);
+                remaining -= size;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // בחיבור איטי הדפדפן עוצר באמצע בכוונה, זו לא תקלה
+        }
     }
 
     // בדיקת מהירות העלאה: קוראים את מה שהדפדפן שולח וזורקים, בלי לפענח ובלי לשמור

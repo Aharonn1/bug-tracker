@@ -1,5 +1,5 @@
 import type { AppServiceHealthMetricsDto, AzureHealthMonthlyDto, AzureHealthNarrativeDto, AzureServiceHealthDto, ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, OpsSummaryDto, SqlHealthMetricsDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
-import { AI_TIMEOUT_MS, request } from './apiClient';
+import { AI_TIMEOUT_MS, openStream, request } from './apiClient';
 
 export const telemetryService = {
   probe(dto: ClientTelemetryProbeDto): Promise<TelemetryDiagnosticReport> {
@@ -8,6 +8,10 @@ export const telemetryService = {
 
   getMyInternetProvider(): Promise<InternetProviderDto> {
     return request('Telemetry/my-internet-provider', 'כשל בזיהוי ספק האינטרנט');
+  },
+
+  downloadTest(kb: number, signal: AbortSignal): Promise<Response> {
+    return openStream(`Telemetry/download-test?kb=${kb}`, 'בדיקת מהירות ההורדה נכשלה', signal);
   },
 
   // השרת זורק את התוכן - רק כדי למדוד כמה זמן לוקח לשלוח אותו
