@@ -42,6 +42,7 @@ public class InternetProviderListWorker(
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "טעינת רשימת ספקי האינטרנט {Month} נכשלה", month);
+                directory.ReportLoadFailure(ex is HttpRequestException { StatusCode: { } status } ? $"HTTP {(int)status}" : ex.GetType().Name);
             }
         }
 
@@ -51,9 +52,16 @@ public class InternetProviderListWorker(
     private async Task<bool> TryLoadAsync(string month, CancellationToken ct)
     {
         using var client = httpClientFactory.CreateClient();
+        // אתרים רבים חוסמים בקשות בלי זיהוי, וזו ברירת המחדל של HttpClient
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ProviderListUpdater/1.0");
         using var response = await client.GetAsync(
             $"https://download.db-ip.com/free/dbip-asn-lite-{month}.mmdb.gz", HttpCompletionOption.ResponseHeadersRead, ct);
-        if (response.StatusCode == HttpStatusCode.NotFound) return false;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            logger.LogWarning("רשימת ספקי האינטרנט {Month} לא נמצאה באתר DB-IP", month);
+            directory.ReportLoadFailure("HTTP 404");
+            return false;
+        }
         response.EnsureSuccessStatusCode();
 
         await using var gzip = new GZipStream(await response.Content.ReadAsStreamAsync(ct), CompressionMode.Decompress);

@@ -27,6 +27,12 @@ public sealed class InternetProviderDirectory
     };
 
     private volatile Reader? _reader;
+    private volatile string? _loadError = "טרם הורדה";
+
+    // למה אין רשימה בזיכרון. null = יש. בלי זה "הכתובת לא מוכרת" ו"ההורדה נכשלה" נראים אותו דבר במסך
+    public string? LoadError => _reader is null ? _loadError : null;
+
+    public void ReportLoadFailure(string reason) => _loadError = reason;
 
     // זורק InvalidDatabaseException על קובץ פגום, ואז הרשימה הקודמת נשארת בשימוש.
     // הקודמת לא נסגרת ידנית: ייתכן שבקשה אחרת קוראת ממנה כרגע

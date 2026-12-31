@@ -38,6 +38,11 @@ it.each<[string, Partial<InternetCheck>]>([
   expect(title(change)).toBe(expected);
 });
 
+it('says when the server has no provider list, instead of "unknown"', () => {
+  const report = buildInternetReport({ ...good, identity: { provider: null, ipAddress: '192.0.2.7', listError: 'HTTP 403' } }, new Date());
+  expect(report).toContain('רשימת הספקים לא נטענה (HTTP 403)');
+});
+
 it('puts everything the provider needs in the report', () => {
   const report = buildInternetReport(good, new Date());
   for (const text of ['הוט', '192.0.2.7', '50.0 Mbps', '10.0 Mbps', '40ms', '20ms', 'נט המשפט מגיב כצפוי']) expect(report).toContain(text);

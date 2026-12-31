@@ -106,7 +106,7 @@ export const connectionType = (): string =>
   CONNECTION_TYPES[(navigator as { connection?: { type?: string } }).connection?.type ?? ''] ?? 'הדפדפן לא מגלה';
 
 export const identityRows = (identity: InternetProviderDto | null): [string, string][] => [
-  ['ספק האינטרנט', identity?.provider ?? 'לא ידוע'],
+  ['ספק האינטרנט', identity?.provider ?? (identity?.listError ? `רשימת הספקים לא נטענה (${identity.listError})` : 'לא ידוע')],
   ['כתובת האינטרנט (IP)', identity?.ipAddress ?? 'לא ידוע'],
   ['Wi-Fi או כבל', connectionType()],
 ];

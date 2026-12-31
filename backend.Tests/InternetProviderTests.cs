@@ -72,6 +72,21 @@ public class InternetProviderTests
     }
 
     [Fact]
+    public async Task Refresh_NothingPublished_ExplainsWhyThereIsNoList_UntilOneLoads()
+    {
+        var published = new HashSet<string>();
+        var directory = new InternetProviderDirectory();
+        var worker = new InternetProviderListWorker(directory, new FakeWeb(published), NullLogger<InternetProviderListWorker>.Instance);
+
+        Assert.False(await worker.RefreshAsync(new DateTime(2026, 12, 31), default));
+        Assert.Equal("HTTP 404", directory.LoadError);
+
+        published.Add("2026-12");
+        Assert.True(await worker.RefreshAsync(new DateTime(2026, 12, 31), default));
+        Assert.Null(directory.LoadError);
+    }
+
+    [Fact]
     public async Task GetAllUsers_ShowsProviderOfLastSuccessfulSignInInTheSameOffice()
     {
         await using var context = new AppDbContext(
@@ -120,6 +135,7 @@ public class InternetProviderTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var month = request.RequestUri!.AbsolutePath["/free/dbip-asn-lite-".Length..][..7];
+            Assert.NotEmpty(request.Headers.UserAgent);
             RequestedMonths.Add(month);
             if (!publishedMonths.Contains(month)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
 
