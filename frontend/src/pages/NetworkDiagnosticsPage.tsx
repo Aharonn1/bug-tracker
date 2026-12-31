@@ -6,6 +6,7 @@ import { measureDownload, measureUpload, estimateTransferTimeMs, formatDuration,
 import { telemetryService } from '../api/telemetryService';
 import type { GatewayDiagnosticResult } from '../types/telemetry.types';
 import { InfoButton } from '../components/ui/InfoButton';
+import { ProviderCredit } from '../components/ui/ProviderCredit';
 import { MetricInfoModal, type MetricExplain } from '../components/ui/MetricInfoModal';
 
 const SPEED_TEST_EXPLAIN: MetricExplain = {
@@ -215,17 +216,19 @@ const SpeedResultBox: React.FC<{
 };
 
 const NetworkDiagnosticsPage: React.FC = () => {
-  const [speedTest, setSpeedTest] = useState<AsyncState<{ download: SpeedResult; upload: SpeedResult }>>({ status: 'idle' });
+  const [speedTest, setSpeedTest] = useState<AsyncState<{ provider: string | null; download: SpeedResult; upload: SpeedResult }>>({ status: 'idle' });
   const [gatewayCheck, setGatewayCheck] = useState<AsyncState<GatewayDiagnosticResult>>({ status: 'idle' });
   const [infoOpen, setInfoOpen] = useState<'speed' | 'gateway' | 'monitor' | null>(null);
 
   const runSpeedTest = async () => {
     setSpeedTest({ status: 'loading' });
     try {
+      // תוספת בלבד: כישלון בזיהוי הספק לא מפיל את בדיקת המהירות
+      const provider = await telemetryService.getMyInternetProvider().then((r) => r.provider, () => null);
       // בזה אחר זה: יחד הן היו מאטות זו את זו
       const download = await measureDownload();
       const upload = await measureUpload();
-      setSpeedTest({ status: 'done', data: { download, upload } });
+      setSpeedTest({ status: 'done', data: { provider, download, upload } });
     } catch (err: any) {
       setSpeedTest({ status: 'error', message: err?.message || 'בדיקת המהירות נכשלה' });
     }
@@ -312,6 +315,12 @@ const NetworkDiagnosticsPage: React.FC = () => {
           )}
           {speedTest.status === 'done' && (
             <>
+              {speedTest.data.provider && (
+                <div style={{ marginTop: '14px', fontSize: '13px', color: colors.textSecondary }}>
+                  ספק האינטרנט שלך: <strong style={{ color: colors.textPrimary }}>{speedTest.data.provider}</strong>{' '}
+                  <ProviderCredit />
+                </div>
+              )}
               <SpeedResultBox
                 title="הורדה"
                 result={speedTest.data.download}

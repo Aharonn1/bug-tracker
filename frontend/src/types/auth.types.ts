@@ -47,4 +47,6 @@ export interface UserSummary {
   email: string;
   role: UserRole;
   tenantId: string;
+  // לפי ההתחברות האחרונה. חסר אם המשתמש לא התחבר לאחרונה או שהכתובת לא מוכרת
+  internetProvider?: string | null;
 }

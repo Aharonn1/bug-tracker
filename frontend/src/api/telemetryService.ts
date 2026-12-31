@@ -6,6 +6,10 @@ export const telemetryService = {
     return request('Telemetry/probe', 'כשל בבדיקת איכות החיבור', { method: 'POST', body: dto });
   },
 
+  getMyInternetProvider(): Promise<{ provider: string | null }> {
+    return request('Telemetry/my-internet-provider', 'כשל בזיהוי ספק האינטרנט');
+  },
+
   // השרת זורק את התוכן - רק כדי למדוד כמה זמן לוקח לשלוח אותו
   uploadTest(content: string, timeoutMs: number): Promise<void> {
     return request('Telemetry/upload-test', 'בדיקת מהירות ההעלאה נכשלה', { method: 'POST', body: { content }, timeoutMs, emptyOn: [204] });

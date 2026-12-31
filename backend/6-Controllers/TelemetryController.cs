@@ -27,6 +27,7 @@ public class TelemetryController(
     AzureHealthNarrativeService healthNarrativeService,
     AzureLiveHealthNarrativeService liveHealthNarrativeService,
     DiagnosticPlugins diagnosticPlugins,
+    InternetProviderDirectory internetProviders,
     ICurrentTenantProvider tenantProvider,
     ICurrentUserProvider currentUserProvider,
     ILogger<TelemetryController> logger) : ControllerBase
@@ -45,6 +46,13 @@ public class TelemetryController(
         var result = await diagnosticPlugins.CheckGovernmentGatewayLatencyAsync(TargetGateway.NetMishpat);
         return Ok(result);
     }
+
+    // ספק האינטרנט של מי ששואל, לפי הכתובת שממנה הגיעה הבקשה. לא נשמר
+    [HttpGet("my-internet-provider")]
+    [Authorize]
+    [ProducesResponseType(typeof(InternetProviderDto), StatusCodes.Status200OK)]
+    public IActionResult GetMyInternetProvider() =>
+        Ok(new InternetProviderDto(internetProviders.Find(TrustedClientIp.Resolve(HttpContext))));
 
     // בדיקת מהירות העלאה: קוראים את מה שהדפדפן שולח וזורקים, בלי לפענח ובלי לשמור
     [HttpPost("upload-test")]

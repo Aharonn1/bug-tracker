@@ -9,6 +9,7 @@ import { colors, radius, severityPalette, shadow, spacing } from '../styles/them
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { Pager } from '../components/ui/Pager';
 import { InfoButton } from '../components/ui/InfoButton';
+import { ProviderCredit } from '../components/ui/ProviderCredit';
 import { MetricInfoModal } from '../components/ui/MetricInfoModal';
 import { TENANT_DISPLAY_NAMES, getEmployeeReporters } from '../constants/tenantDisplayNames';
 
@@ -22,6 +23,7 @@ const OFFICES_OVERVIEW_EXPLAIN = {
   ],
   qa: [
     { q: 'יש תקלות שלא מופיעות כאן?', a: 'כן, שלושה סוגים: תקלות שרק מנהל-העל דיווח עליהן (פעילות בדיקה), תקלות של בדיקת העומס, והתראות תשתית של Azure, שלא שייכות לאף משרד. כולן מופיעות במסך "ניטור תקלות מערכת".' },
+    { q: 'איך יודעים מה ספק האינטרנט?', a: 'לפי הכתובת שממנה כל עובד התחבר בפעם האחרונה ב-90 הימים האחרונים. מי שהתחבר מהטלפון יופיע עם חברת הסלולר, ומי שעובד דרך שרת מרוחק יופיע עם הספק של השרת.' },
   ],
 };
 
@@ -41,9 +43,19 @@ interface OfficeGroup {
   displayName: string;
   manager: UserSummary | null;
   employees: UserSummary[];
+  // ספק -> העובדים שהתחברו דרכו לאחרונה, מהנפוץ לנדיר
+  providers: [string, UserSummary[]][];
   totalCount: number;
   openCount: number;
   severityCounts: OfficeIncidentSummary['severityCounts'];
+}
+
+function groupByProvider(users: UserSummary[]): [string, UserSummary[]][] {
+  const byProvider = new Map<string, UserSummary[]>();
+  for (const user of users) {
+    if (user.internetProvider) byProvider.set(user.internetProvider, [...(byProvider.get(user.internetProvider) ?? []), user]);
+  }
+  return [...byProvider].sort((a, b) => b[1].length - a[1].length);
 }
 
 function buildOfficeGroups(users: UserSummary[], summaries: OfficeIncidentSummary[]): OfficeGroup[] {
@@ -59,6 +71,7 @@ function buildOfficeGroups(users: UserSummary[], summaries: OfficeIncidentSummar
       displayName: TENANT_DISPLAY_NAMES[tenantId] ?? tenantId,
       manager: tenantUsers.find((u) => u.role === UserRole.Admin) ?? null,
       employees: tenantUsers.filter((u) => u.role === UserRole.User),
+      providers: groupByProvider(tenantUsers.filter((u) => u.role !== UserRole.SiteAdmin)),
       totalCount: summary?.totalCount ?? 0,
       openCount: summary?.openCount ?? 0,
       severityCounts: summary?.severityCounts ?? {},
@@ -264,6 +277,9 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
               מנהל/ת משרד: <span style={{ color: colors.textMuted }}>{office.manager?.fullName ?? 'לא מוגדר'}</span>
               {' · '}{office.employees.length} עובדים
             </div>
+            <div style={{ fontSize: '11.5px', color: colors.textFaint, marginTop: '2px' }}>
+              ספק אינטרנט: <span style={{ color: colors.textMuted }}>{office.providers.map(([name]) => name).join(', ') || 'לא ידוע'}</span>
+            </div>
           </div>
         </div>
 
@@ -295,6 +311,12 @@ const OfficeCard: React.FC<{ office: OfficeGroup; open: boolean; onToggle: () =>
                 {office.employees.map((e) => e.fullName).join(', ') || 'אין'}
               </span>
             </div>
+            {office.providers.map(([name, users]) => (
+              <div key={name} style={{ flexBasis: '100%' }}>
+                <span style={{ color: colors.textFaint }}>ספק אינטרנט {name}: </span>
+                <span style={{ color: colors.textSecondary }}>{users.map((u) => u.fullName).join(', ')}</span>
+              </div>
+            ))}
           </div>
 
           <OfficeIncidents tenantId={office.tenantId} />
@@ -371,6 +393,7 @@ export const OfficesOverviewPage: React.FC = () => {
           />
         ))}
       </div>
+      <div style={{ marginTop: spacing.md }}><ProviderCredit /></div>
     </section>
   );
 };
