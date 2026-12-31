@@ -2,7 +2,7 @@ import type { ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProvider
 import { EXTERNAL_PING_ATTEMPTS } from '../hooks/useTelemetryProbe';
 import { colors } from '../styles/theme';
 import { describeGatewayStatus } from './describeConnection';
-import { isUnstable, type SpeedResult } from './measureSpeed';
+import type { SpeedResult } from './measureSpeed';
 
 export interface InternetCheck {
   identity: InternetProviderDto | null;
@@ -51,8 +51,8 @@ export function summarizeInternet({ metrics, report, download, upload, gateway }
   }
 
   const slow = [
-    (download?.avgMbps ?? Infinity) < SLOW_DOWNLOAD_MBPS && 'ההורדה',
-    (upload?.avgMbps ?? Infinity) < SLOW_UPLOAD_MBPS && 'ההעלאה',
+    (download?.mbps ?? Infinity) < SLOW_DOWNLOAD_MBPS && 'ההורדה',
+    (upload?.mbps ?? Infinity) < SLOW_UPLOAD_MBPS && 'ההעלאה',
   ].filter(Boolean);
   if (slow.length > 0) {
     return {
@@ -62,7 +62,7 @@ export function summarizeInternet({ metrics, report, download, upload, gateway }
     };
   }
 
-  if (speeds.some(isUnstable)) {
+  if (speeds.some((r) => r.unstable)) {
     return {
       title: 'האינטרנט עובד, אבל המהירות לא יציבה',
       text: 'המהירות קופצת בין ניסיון לניסיון. ב-Wi-Fi כדאי להתקרב לנתב או לנסות כבל.',
@@ -131,8 +131,8 @@ export const identityRows = (identity: InternetProviderDto | null): [string, str
 
 const speedText = (r: SpeedResult | null) =>
   !r ? 'לא נבדק'
-    : r.avgMbps === null ? 'כל הניסיונות נכשלו'
-    : `${r.avgMbps.toFixed(1)} Mbps (${r.minMbps!.toFixed(1)}-${r.maxMbps!.toFixed(1)}), ${r.successCount} מתוך ${r.totalAttempts} ניסיונות הצליחו`;
+    : r.mbps === null ? 'כל הניסיונות נכשלו'
+    : `${r.mbps.toFixed(1)} Mbps (${r.minMbps!.toFixed(1)}-${r.maxMbps!.toFixed(1)}), ${r.successCount} מתוך ${r.totalAttempts} ניסיונות הצליחו`;
 
 export function buildInternetReport(check: InternetCheck, checkedAt: Date): string {
   const verdict = summarizeInternet(check);

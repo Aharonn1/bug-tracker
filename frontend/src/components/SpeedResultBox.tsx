@@ -28,8 +28,8 @@ export const SpeedResultBox: React.FC<{
   result: SpeedResult;
 }> = ({ direction, result }) => {
   const { title, describe, presets } = DIRECTIONS[direction];
-  const { avgMbps, minMbps, maxMbps } = result;
-  const speed = avgMbps === null ? null : describe(avgMbps);
+  const { mbps, minMbps, maxMbps } = result;
+  const speed = mbps === null ? null : describe(mbps);
   const reliability = describeReliability(result);
 
   return (
@@ -43,14 +43,14 @@ export const SpeedResultBox: React.FC<{
       }}
     >
       <div style={{ fontSize: '12.5px', color: colors.textSecondary, marginBottom: '2px' }}>{title}</div>
-      {avgMbps === null || speed === null ? (
+      {mbps === null || speed === null ? (
         <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: colors.dangerSoft }}>
           כל {result.totalAttempts} הניסיונות נכשלו - ייתכן שהחיבור מנותק כרגע.
         </div>
       ) : (
         <>
           <div style={{ fontSize: '16px', fontWeight: 700, color: colors.textPrimary, marginBottom: '2px' }}>
-            {avgMbps.toFixed(1)} Mbps (ממוצע)
+            {mbps.toFixed(1)} Mbps
           </div>
           <div style={{ fontSize: '11.5px', color: colors.textMuted, marginBottom: '8px' }}>
             הכי איטי {minMbps!.toFixed(1)}, הכי מהיר {maxMbps!.toFixed(1)} · {result.successCount} מתוך {result.totalAttempts} ניסיונות הצליחו
@@ -70,7 +70,7 @@ export const SpeedResultBox: React.FC<{
                 <div key={preset.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
                   <span style={{ color: colors.textSecondary }}>{preset.label}</span>
                   <span style={{ color: colors.textPrimary, fontWeight: 600 }}>
-                    {formatDuration(estimateTransferTimeMs(preset.bytes, avgMbps))}
+                    {formatDuration(estimateTransferTimeMs(preset.bytes, mbps))}
                   </span>
                 </div>
               ))}
