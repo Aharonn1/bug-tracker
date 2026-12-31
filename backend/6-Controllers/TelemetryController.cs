@@ -54,7 +54,7 @@ public class TelemetryController(
     public IActionResult GetMyInternetProvider()
     {
         var address = TrustedClientIp.Resolve(HttpContext);
-        return Ok(new InternetProviderDto(internetProviders.Find(address), address));
+        return Ok(new InternetProviderDto(internetProviders.Find(address), address, internetProviders.LoadError));
     }
 
     // בדיקת מהירות העלאה: קוראים את מה שהדפדפן שולח וזורקים, בלי לפענח ובלי לשמור

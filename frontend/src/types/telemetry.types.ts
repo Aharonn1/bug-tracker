@@ -28,6 +28,8 @@ export interface ExternalConnectivityResult {
 export interface InternetProviderDto {
   provider: string | null;
   ipAddress?: string;
+  // למה רשימת הספקים לא נטענה בשרת. null = נטענה, והכתובת פשוט לא מוכרת
+  listError?: string | null;
 }
 
 // תוצאת בדיקת שער ממשלתי - תואם ל-GatewayDiagnosticResult בבקאנד
