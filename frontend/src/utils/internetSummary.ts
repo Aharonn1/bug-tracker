@@ -1,4 +1,4 @@
-import type { ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, OfficeInternetNowDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
+import type { ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, OfficeInternetNowDto, SaveInternetReportDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
 import { EXTERNAL_PING_ATTEMPTS } from '../hooks/useTelemetryProbe';
 import { colors } from '../styles/theme';
 import { describeGatewayStatus } from './describeConnection';
@@ -133,6 +133,19 @@ const speedText = (r: SpeedResult | null) =>
   !r ? 'לא נבדק'
     : r.mbps === null ? 'כל הניסיונות נכשלו'
     : `${r.mbps.toFixed(1)} Mbps (${r.minMbps!.toFixed(1)}-${r.maxMbps!.toFixed(1)}), ${r.successCount} מתוך ${r.totalAttempts} ניסיונות הצליחו`;
+
+// מה שנשמר בשרת. השרת מוסיף לבד את השעה, הספק, המשרד והעובד
+export const toSavedReport = (check: InternetCheck, automatic: boolean): SaveInternetReportDto => ({
+  verdict: summarizeInternet(check).title,
+  automatic,
+  latencyMs: check.metrics && check.metrics.pingFailures < check.metrics.pingAttempts ? check.metrics.latencyMs : null,
+  externalLatencyMs: check.metrics?.externalLatencyMs ?? null,
+  pingAttempts: check.metrics?.pingAttempts ?? 0,
+  pingFailures: check.metrics?.pingFailures ?? 0,
+  downloadMbps: check.download?.mbps ?? null,
+  uploadMbps: check.upload?.mbps ?? null,
+  gatewayStatus: check.gateway?.status ?? null,
+});
 
 export function buildInternetReport(check: InternetCheck, checkedAt: Date): string {
   const verdict = summarizeInternet(check);

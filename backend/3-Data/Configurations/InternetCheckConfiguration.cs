@@ -11,6 +11,8 @@ public class InternetCheckConfiguration : IEntityTypeConfiguration<InternetCheck
         builder.ToTable("InternetChecks");
         builder.Property(c => c.TenantId).IsRequired().HasMaxLength(64);
         builder.Property(c => c.Provider).HasMaxLength(200);
+        builder.Property(c => c.Verdict).HasMaxLength(200);
+        builder.Property(c => c.GatewayStatus).HasMaxLength(20);
 
         builder.HasIndex(c => new { c.TenantId, c.CheckedAt });
         // זיהוי תקלה אצל ספק

@@ -1,4 +1,4 @@
-import type { AppServiceHealthMetricsDto, AzureHealthMonthlyDto, AzureHealthNarrativeDto, AzureServiceHealthDto, ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, OfficeInternetHistoryDto, OfficeInternetNowDto, OpsSummaryDto, SqlHealthMetricsDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
+import type { AppServiceHealthMetricsDto, AzureHealthMonthlyDto, AzureHealthNarrativeDto, AzureServiceHealthDto, ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, OfficeInternetHistoryDto, OfficeInternetNowDto, OpsSummaryDto, SaveInternetReportDto, SqlHealthMetricsDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
 import { AI_TIMEOUT_MS, openStream, request } from './apiClient';
 
 export const telemetryService = {
@@ -10,8 +10,13 @@ export const telemetryService = {
     return request('Telemetry/my-internet-provider', 'כשל בזיהוי ספק האינטרנט');
   },
 
-  saveSpeedCheck(downloadMbps: number | null, uploadMbps: number | null): Promise<void> {
-    return request('Telemetry/speed-check', 'שמירת תוצאת הבדיקה נכשלה', { method: 'POST', body: { downloadMbps, uploadMbps }, emptyOn: [204] });
+  // true = המחשב הזה נבחר להריץ עכשיו את הבדיקה האוטומטית של המשרד
+  claimInternetReport(): Promise<boolean> {
+    return request('Telemetry/claim-internet-report', 'כשל בתזמון בדיקת האינטרנט', { method: 'POST' });
+  },
+
+  saveInternetReport(report: SaveInternetReportDto): Promise<void> {
+    return request('Telemetry/internet-report', 'שמירת דוח האינטרנט נכשלה', { method: 'POST', body: report, emptyOn: [204] });
   },
 
   getMyOfficeInternet(): Promise<OfficeInternetNowDto> {

@@ -120,6 +120,50 @@ function buildFallbackReport(dto: ClientTelemetryProbeDto): TelemetryDiagnosticR
   };
 }
 
+export interface ConnectionProbe {
+  metrics: ClientTelemetryProbeDto;
+  report: TelemetryDiagnosticReport;
+  external: ExternalConnectivityResult;
+}
+
+export async function probeConnection(): Promise<ConnectionProbe> {
+  const [connectivity, executionLagMs, frameJankMs, external] = await Promise.all([
+    measurePings(LATENCY_PING_URL, PING_ATTEMPTS, 'cors'),
+    measureExecutionLagMs(),
+    measureFrameJankMs(),
+    // gstatic לא מתיר לקרוא את התשובה מאתר אחר, אבל כאן רק מודדים זמן
+    measurePings(EXTERNAL_PING_URL, EXTERNAL_PING_ATTEMPTS, 'no-cors'),
+  ]);
+
+  const connection = (navigator as any).connection;
+
+  const metrics: ClientTelemetryProbeDto = {
+    tenantId: getReportingTenantId(),
+    stationId: null,
+    latencyMs: connectivity.latencyMs ?? PING_TIMEOUT_MS,
+    effectiveConnectionType: connection?.effectiveType ?? null,
+    downlinkSpeedMbps: connection?.downlink ?? null,
+    executionLagMs,
+    frameJankMs,
+    hardwareConcurrency: navigator.hardwareConcurrency ?? null,
+    deviceMemoryGb: (navigator as any).deviceMemory ?? null,
+    pingAttempts: connectivity.pingAttempts,
+    pingFailures: connectivity.pingFailures,
+    userAgent: navigator.userAgent,
+    currentUrl: window.location.href,
+    externalLatencyMs: external.latencyMs,
+    externalPingFailures: external.pingFailures,
+  };
+
+  try {
+    return { metrics, external, report: await telemetryService.probe(metrics) };
+  } catch {
+    // השרת שלנו לא הגיב - כבר יש לנו מקומית את תוצאות ה-ping,
+    // אז נציג אבחנה מבוססת עליהן במקום להסתיר את הבאנר
+    return { metrics, external, report: buildFallbackReport(metrics) };
+  }
+}
+
 export const useTelemetryProbe = () => {
   const [report, setReport] = useState<TelemetryDiagnosticReport | null>(null);
   const [metrics, setMetrics] = useState<ClientTelemetryProbeDto | null>(null);
@@ -132,48 +176,15 @@ export const useTelemetryProbe = () => {
       setLoading(true);
       setError(null);
 
-      const [connectivity, executionLagMs, frameJankMs, external] = await Promise.all([
-        measurePings(LATENCY_PING_URL, PING_ATTEMPTS, 'cors'),
-        measureExecutionLagMs(),
-        measureFrameJankMs(),
-        // gstatic לא מתיר לקרוא את התשובה מאתר אחר, אבל כאן רק מודדים זמן
-        measurePings(EXTERNAL_PING_URL, EXTERNAL_PING_ATTEMPTS, 'no-cors'),
-      ]);
-
-      setExternalConnectivity(external);
-
-      const connection = (navigator as any).connection;
-
-      const probeDto: ClientTelemetryProbeDto = {
-        tenantId: getReportingTenantId(),
-        stationId: null,
-        latencyMs: connectivity.latencyMs ?? PING_TIMEOUT_MS,
-        effectiveConnectionType: connection?.effectiveType ?? null,
-        downlinkSpeedMbps: connection?.downlink ?? null,
-        executionLagMs,
-        frameJankMs,
-        hardwareConcurrency: navigator.hardwareConcurrency ?? null,
-        deviceMemoryGb: (navigator as any).deviceMemory ?? null,
-        pingAttempts: connectivity.pingAttempts,
-        pingFailures: connectivity.pingFailures,
-        userAgent: navigator.userAgent,
-        currentUrl: window.location.href,
-        externalLatencyMs: external.latencyMs,
-        externalPingFailures: external.pingFailures,
-      };
-
-      setMetrics(probeDto);
-
-      try {
-        setReport(await telemetryService.probe(probeDto));
-      } catch {
-        // השרת שלנו לא הגיב - כבר יש לנו מקומית את תוצאות ה-ping,
-        // אז נציג אבחנה מבוססת עליהן במקום להסתיר את הבאנר
-        setReport(buildFallbackReport(probeDto));
-      }
+      const probe = await probeConnection();
+      setMetrics(probe.metrics);
+      setExternalConnectivity(probe.external);
+      setReport(probe.report);
+      return probe;
     } catch (err: any) {
       setError(err.message || 'כשל בבדיקת איכות החיבור');
       reportHandledApiFailure(err);
+      return null;
     } finally {
       setLoading(false);
     }

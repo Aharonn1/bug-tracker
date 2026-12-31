@@ -114,14 +114,14 @@ public class InternetCheckServiceTests
     }
 
     [Fact]
-    public async Task History_IsOfOneOffice_AndSpeedRowsAreNotCountedAsChecks()
+    public async Task History_IsOfOneOffice_AndFullReportsAreListedButNotCountedAsChecks()
     {
         await ProbeAsync("office-a", 1, 800);
         await ProbeAsync("office-a", 2);
         await ProbeAsync("office-b", 3, 800);
         await With(async (service, _) =>
         {
-            await service.RecordSpeedAsync("office-a", 1, Bezeq, new SpeedCheckDto(90, 10), default);
+            await service.RecordReportAsync("office-a", 1, Bezeq, Report, default);
             return true;
         });
 
@@ -129,6 +129,42 @@ public class InternetCheckServiceTests
         Assert.Equal((2, 1), (history.UsersChecked, history.UsersWithProblem));
         Assert.Equal((420, 90, 10), (history.AverageLatencyMs, history.AverageDownloadMbps, history.AverageUploadMbps));
         Assert.Equal((2, 1), (history.Hours.Sum(h => h.Checks), history.Hours.Sum(h => h.ClientProblems)));
+        var report = Assert.Single(history.Reports);
+        Assert.Equal(("תקין", 90, "בזק בינלאומי"), (report.Verdict, report.DownloadMbps, report.Provider));
+    }
+
+    private static readonly SaveInternetReportDto Report = new("תקין", true, 35, 8, 5, 0, 90, 10, "Healthy");
+
+    [Theory]
+    [InlineData("2026-12-31T06:59", null)] // 08:59 בחורף
+    [InlineData("2026-12-31T07:00", "2026-12-31T07:00")]
+    [InlineData("2026-12-31T12:30", "2026-12-31T10:00")]
+    [InlineData("2026-12-31T21:30", "2026-12-31T13:00")]
+    [InlineData("2026-07-01T06:00", "2026-07-01T06:00")] // 09:00 בקיץ
+    public void ReportTimes_AreInIsraelTime(string now, string? expected)
+    {
+        static DateTime Utc(string text) => DateTime.SpecifyKind(DateTime.Parse(text), DateTimeKind.Utc);
+        Assert.Equal(expected is null ? null : Utc(expected), InternetCheckService.LatestReportTimeUtc(Utc(now)));
+    }
+
+    [Fact]
+    public async Task OneComputerPerOfficeAndLine_IsAskedForAReport()
+    {
+        Task<bool> Claim(string office, string address) => With((service, _) => service.TryClaimReportAsync(office, address, default));
+        // לפני 09:00 בישראל אף אחד לא נבחר
+        var open = InternetCheckService.LatestReportTimeUtc(DateTime.UtcNow) is not null;
+
+        Assert.Equal(open, await Claim("office-a", Bezeq));
+        Assert.False(await Claim("office-a", Bezeq));
+        Assert.Equal(open, await Claim("office-a", OtherProvider));
+        Assert.Equal(open, await Claim("office-b", Bezeq));
+
+        await With(async (service, _) =>
+        {
+            await service.RecordReportAsync("office-c", 1, Bezeq, Report, default);
+            return true;
+        });
+        Assert.False(await Claim("office-c", Bezeq));
     }
 
     private sealed class NoTenant : ICurrentTenantProvider

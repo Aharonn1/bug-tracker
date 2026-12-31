@@ -62,12 +62,19 @@ public class TelemetryController(
         return Ok(new InternetProviderDto(internetProviders.Find(address), address, internetProviders.LoadError));
     }
 
-    [HttpPost("speed-check")]
+    // הדפדפן שואל כל רבע שעה אם תורו להריץ את הבדיקה האוטומטית. השעות נקבעות בשרת
+    [HttpPost("claim-internet-report")]
+    [Authorize]
+    [ProducesResponseType(typeof(bool), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ClaimInternetReport(CancellationToken ct) =>
+        Ok(await internetChecks.TryClaimReportAsync(tenantProvider.TenantId, TrustedClientIp.Resolve(HttpContext), ct));
+
+    [HttpPost("internet-report")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> SaveSpeedCheck([FromBody] SpeedCheckDto dto, CancellationToken ct)
+    public async Task<IActionResult> SaveInternetReport([FromBody] SaveInternetReportDto dto, CancellationToken ct)
     {
-        await internetChecks.RecordSpeedAsync(
+        await internetChecks.RecordReportAsync(
             tenantProvider.TenantId, currentUserProvider.UserId!.Value, TrustedClientIp.Resolve(HttpContext), dto, ct);
         return NoContent();
     }
