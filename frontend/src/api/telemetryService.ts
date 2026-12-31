@@ -6,6 +6,11 @@ export const telemetryService = {
     return request('Telemetry/probe', 'כשל בבדיקת איכות החיבור', { method: 'POST', body: dto });
   },
 
+  // השרת זורק את התוכן - רק כדי למדוד כמה זמן לוקח לשלוח אותו
+  uploadTest(content: string, timeoutMs: number): Promise<void> {
+    return request('Telemetry/upload-test', 'בדיקת מהירות ההעלאה נכשלה', { method: 'POST', body: { content }, timeoutMs, emptyOn: [204] });
+  },
+
   getOpsSummary(minutes: number): Promise<OpsSummaryDto | null> {
     return request(`Telemetry/ops-summary?minutes=${minutes}`, 'כשל בטעינת נתוני ניטור', { emptyOn: [204] });
   },

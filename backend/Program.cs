@@ -124,6 +124,17 @@ builder.Services.AddRateLimiter(options =>
     // אנונימי מקבל תקרה משלו לפי IP. דיווח של משתמש מחובר נספר ב-GlobalLimiter
     options.AddPolicy(ReportRateLimits.PolicyName, ReportRateLimits.AnonymousPolicy);
 
+    // כל בדיקת מהירות שולחת עד 8 חלקים של עד 2MB. מספיק לכמה עובדים מאותו
+    // משרד באותה דקה, בלי שמישהו יציף את השרת בהעלאות
+    options.AddPolicy("upload-test", ctx =>
+        RateLimitPartition.GetSlidingWindowLimiter(ClientKey(ctx), _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
+            Window = TimeSpan.FromMinutes(1),
+            SegmentsPerWindow = 4,
+            QueueLimit = 0,
+        }));
+
     // חקירת-AI (RcaAgentService) - בניגוד לכל שאר ה-API, כל קריאה כאן עולה
     // כסף אמיתי ב-Azure OpenAI (ועוד 2 שליפות GitHub). המגבלה הגלובלית
     // למעלה מגינה על עומס-שרת, לא על עלות - בלי תקרה ייעודית, לחיצות חוזרות

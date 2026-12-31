@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using MyBackendApi.Exceptions;
@@ -30,6 +31,8 @@ public class TelemetryController(
     ICurrentUserProvider currentUserProvider,
     ILogger<TelemetryController> logger) : ControllerBase
 {
+    private const int MaxUploadTestBytes = 2 * 1024 * 1024 + 1024;
+
     // פתוח לכל משתמש מחובר (בלי בדיקת IsAdminOrAbove) - בשונה ממדדי ה-Azure
     // התשתיתיים למטה: זו שאלה שרלוונטית לכל עורך דין שמחכה להוריד קובץ
     // מנט המשפט, לא רק למנהל מערכת. אותו כלי בדיוק שה-RCA agent כבר מפעיל
@@ -41,6 +44,19 @@ public class TelemetryController(
     {
         var result = await diagnosticPlugins.CheckGovernmentGatewayLatencyAsync(TargetGateway.NetMishpat);
         return Ok(result);
+    }
+
+    // בדיקת מהירות העלאה: קוראים את מה שהדפדפן שולח וזורקים, בלי לפענח ובלי לשמור
+    [HttpPost("upload-test")]
+    [Authorize]
+    [RequestSizeLimit(MaxUploadTestBytes)]
+    [EnableRateLimiting("upload-test")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<IActionResult> UploadTest(CancellationToken ct)
+    {
+        await Request.Body.CopyToAsync(Stream.Null, ct);
+        return NoContent();
     }
 
     [HttpPost("probe")]
@@ -66,14 +82,14 @@ public class TelemetryController(
             {
                 await queue.QueueIncidentAsync(new CreateIncidentDto(
                     TenantId: tenantProvider.TenantId,
-                    ErrorCode: "CLIENT_NETWORK_DEGRADED",
+                    ErrorCode: report.IsIssueLocalToClient ? "CLIENT_NETWORK_DEGRADED" : "SERVER_SLOW_FOR_CLIENT",
                     CaseNumber: null,
                     ExternalReferenceId: null,
                     ClientStationId: dto.StationId,
                     UserId: null,
-                    ErrorMessage: "Client network latency degraded",
+                    ErrorMessage: report.IsIssueLocalToClient ? "Client network latency degraded" : "Our server is slow while the client's internet is fine",
                     StackTrace: null,
-                    RawPayload: $"Exact latency: {dto.LatencyMs}ms ({dto.EffectiveConnectionType}), station: {dto.StationId ?? "unknown"}",
+                    RawPayload: $"Exact latency: {dto.LatencyMs}ms ({dto.EffectiveConnectionType}), failed pings: {dto.PingFailures}/{dto.PingAttempts}, Google: {dto.ExternalLatencyMs}ms, station: {dto.StationId ?? "unknown"}",
                     ReportedByUserId: currentUserProvider.UserId
                 ), ct);
             }

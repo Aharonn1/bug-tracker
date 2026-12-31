@@ -103,5 +103,17 @@ public class ErrorCatalogConfiguration : IEntityTypeConfiguration<ErrorCatalog>
             TenantId = string.Empty,
             CreatedAt = new DateTime(2026, 9, 30, 0, 0, 0, DateTimeKind.Utc)
         });
+
+        builder.HasData(new ErrorCatalog
+        {
+            ErrorCode = "SERVER_SLOW_FOR_CLIENT",
+            Category = "Server-Side/Network",
+            Subsystem = "BackendApi",
+            SeverityLevel = IncidentSeverity.High,
+            HebrewDescription = "השרת שלנו מגיב לאט מאוד או לא מגיב, בזמן שהאינטרנט של הלקוח תקין (Google עונה לו מהר) - מזוהה אוטומטית ע\"י בדיקת החיבור בדפדפן",
+            ResolutionPlaybook = "1. לבדוק במסך בריאות התשתית את עומס המעבד והזיכרון של השרת ואת עומס המסד באותה שעה. 2. לבדוק אם הייתה העלאת גרסה או הפעלה מחדש באותו זמן. 3. אם מדווח רק משרד אחד, לבדוק חסימה או איטיות בדרך מהמשרד לכתובת השרת (חומת אש, VPN).",
+            TenantId = string.Empty,
+            CreatedAt = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc)
+        });
     }
 }

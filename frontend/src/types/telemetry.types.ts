@@ -12,11 +12,12 @@ export interface ClientTelemetryProbeDto {
   pingFailures: number;
   userAgent: string;
   currentUrl: string;
+  // לפיהם השרת יודע אם איטי רק אצלנו או בכל האינטרנט של הלקוח
+  externalLatencyMs: number | null;
+  externalPingFailures: number;
 }
 
-// תוצאת בדיקת הרשת ה"כללית" מול שרת חיצוני (לא שלנו) - משמש רק להשוואה
-// בצד הלקוח, לכן נפרד לגמרי מ-ClientTelemetryProbeDto (שחייב להתאים בדיוק
-// למה שהבקאנד מצפה לקבל) ולא נשלח לשרת בכלל
+// תוצאת בדיקת הרשת ה"כללית" מול שרת חיצוני (לא שלנו)
 export interface ExternalConnectivityResult {
   latencyMs: number | null;
   pingAttempts: number;

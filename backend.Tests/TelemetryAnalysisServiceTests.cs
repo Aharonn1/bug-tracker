@@ -170,4 +170,30 @@ public class TelemetryAnalysisServiceTests
 
         Assert.Equal("Green", result.StatusColor);
     }
+
+    [Theory]
+    [InlineData(1500, 0, "Red")]
+    [InlineData(60, 5, "Red")]
+    [InlineData(500, 0, "Yellow")]
+    public void SlowOnlyTowardsUs_IsOurFault_NotTheClientsInternet(double latencyMs, int pingFailures, string color)
+    {
+        var dto = HealthyBaseline with { LatencyMs = latencyMs, PingFailures = pingFailures, ExternalLatencyMs = 40, ExternalPingFailures = 0 };
+
+        var result = _service.AnalyzeClientMetrics(dto);
+
+        Assert.Equal(color, result.StatusColor);
+        Assert.False(result.IsIssueLocalToClient);
+        Assert.Contains("אצלנו", result.ActionableRecommendation);
+    }
+
+    [Theory]
+    [InlineData(900.0, 0)]
+    [InlineData(40.0, 1)]
+    [InlineData(null, 3)]
+    public void SlowTowardsGoogleToo_IsTheClientsInternet(double? externalLatencyMs, int externalPingFailures)
+    {
+        var dto = HealthyBaseline with { LatencyMs = 1500, ExternalLatencyMs = externalLatencyMs, ExternalPingFailures = externalPingFailures };
+
+        Assert.True(_service.AnalyzeClientMetrics(dto).IsIssueLocalToClient);
+    }
 }

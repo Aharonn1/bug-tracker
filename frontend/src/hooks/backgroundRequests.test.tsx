@@ -7,7 +7,7 @@ import { useIncidentPushUpdates } from './useIncidentPushUpdates';
 import { useNewIncidentsCount } from './useNewIncidentsCount';
 import { useOpsSummary } from './useOpsSummary';
 import { useTelemetryProbe } from './useTelemetryProbe';
-import { AUTH_TOKEN_STORAGE_KEY } from '../config';
+import { API_BASE_URL, AUTH_TOKEN_STORAGE_KEY } from '../config';
 
 const hub = vi.hoisted(() => ({
   start: vi.fn(),
@@ -145,5 +145,7 @@ it('pings our server 5 times per connection check', async () => {
     await run;
   });
 
-  expect(countOf('/health')).toBe(5);
+  expect(requests.filter((url) => url === `${API_BASE_URL}/`)).toHaveLength(5);
+  // /health בודק גם את המסד, ומסד איטי היה נראה כמו אינטרנט איטי
+  expect(countOf('/health')).toBe(0);
 });

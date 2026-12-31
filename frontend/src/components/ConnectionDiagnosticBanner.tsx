@@ -1,16 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTelemetryProbe } from '../hooks/useTelemetryProbe';
-import type { TelemetryStatusColor } from '../types/telemetry.types';
+import type { ExternalConnectivityResult, TelemetryStatusColor } from '../types/telemetry.types';
 import { InfoButton } from './ui/InfoButton';
 import { MetricInfoModal, type MetricExplain } from './ui/MetricInfoModal';
 
 const LATENCY_EXPLAIN: MetricExplain = {
   source: 'frontend',
   body: [
-    'המדידה רצה בדפדפן: 5 בדיקות fetch רצופות (ברצף, לא במקביל) מול health endpoint קל שלנו, כדי למדוד זמן תגובה אמיתי בלי להעמיס על ה-DB. הבדיקה הראשונה מוצאת מהממוצע בכוונה - היא לפעמים כוללת עלות חד-פעמית של פתיחת חיבור, לא latency יציב.',
+    'המדידה רצה בדפדפן: 5 בדיקות fetch רצופות (ברצף, לא במקביל) מול הכתובת הראשית של השרת, שעונה בלי לגעת במסד הנתונים. כך מסד איטי לא נראה כמו אינטרנט איטי. הבדיקה הראשונה מוצאת מהממוצע בכוונה - היא לפעמים כוללת עלות חד-פעמית של פתיחת חיבור, לא latency יציב.',
     'הממוצע נשלח לשרת, ושם (לא בדפדפן) נקבע אם זה "מעל הסף" - הסף (400ms להודעה, 1000ms לפתיחת תקרית) והניסוח של ההודעה חיים בקוד השרת, לא בקוד הלקוח.',
   ],
   qa: [
+    { q: 'איך יודעים אם האיטיות אצלי או אצלכם?', a: 'מודדים באותו זמן גם מול Google. אם Google עונה מהר ורק אנחנו איטיים, ההודעה אומרת שהבעיה אצלנו, והתקלה נרשמת על השרת ולא על הרשת של הלקוח.' },
     { q: 'למה דווקא 5 בדיקות, ולמה הראשונה לא נספרת בממוצע?', a: '5 מספיקות כדי לזהות חיבור איטי או מנותק, בלי להעמיס על השרת כשמשרד שלם נכנס באותה שעה. הראשונה מוצאת כי לפעמים היא כוללת זמן פתיחת-חיבור חד-פעמי שלא חוזר בבדיקות הבאות - בלעדיה, חיבור-קר בודד היה מעוות את הממוצע כלפי מעלה.' },
     { q: 'הסף קבוע, או שהוא מתאים את עצמו?', a: 'קבוע כרגע, מוגדר בקוד השרת - לא נלמד או מתעדכן אוטומטית לפי היסטוריה.' },
     { q: 'אם כל 5 הבדיקות נכשלות לגמרי (לא רק איטיות), מה קורה?', a: 'זה מזוהה כ"ניתוקים", לא "איטיות" - הודעה שונה לגמרי ללקוח, לא רק מספר-מילישניות גבוה.' },
@@ -80,24 +81,13 @@ function formatMetric(value: number | null | undefined, unit: string): string {
   return value === null || value === undefined ? 'לא זמין בדפדפן זה' : `${Math.round(value)}${unit}`;
 }
 
-// משווה את זמן התגובה אלינו מול זמן התגובה ל-Google כדי לענות על השאלה
-// "זו בעיה אצלי באינטרנט, או דווקא אצלכם בשרת?" - רמז נוסף לצד האבחנה
-// המלאה מהשרת, לא תחליף לה. שמרני בכוונה: רק כש ההבדל ברור, לא מנחש
-// כששני הצדדים דומים
-function buildComparisonNote(
-  internalLatencyMs: number,
-  external: { latencyMs: number | null; pingAttempts: number; pingFailures: number }
-): string | null {
+// "זו בעיה אצלי באינטרנט, או אצלכם?" - כשגם Google לא עונה כמו שצריך, זה האינטרנט
+// של הלקוח. המקרה ההפוך, איטי רק אצלנו, כבר כתוב באבחנה של השרת
+function buildComparisonNote(external: ExternalConnectivityResult): string | null {
   const externalIsBad = external.pingFailures === external.pingAttempts || (external.latencyMs ?? 0) > 400;
-  const externalIsGood = external.latencyMs !== null && external.latencyMs < 150 && external.pingFailures === 0;
-
-  if (externalIsBad) {
-    return 'בדיקה מול Google (לא קשור אלינו) הראתה את אותה בעיה בדיוק - זה כמעט בוודאות הרשת/הספק (ISP) שלך, לא השרת שלנו.';
-  }
-  if (externalIsGood && internalLatencyMs > 400) {
-    return 'בדיקה מול Google הראתה חיבור תקין ומהיר - הרשת שלך נראית בסדר. ייתכן שהתקלה דווקא אצלנו בשרת, לא אצלך.';
-  }
-  return null;
+  return externalIsBad
+    ? 'בדיקה מול Google (לא קשור אלינו) הראתה את אותה בעיה בדיוק - זה כמעט בוודאות הרשת/הספק (ISP) שלך, לא השרת שלנו.'
+    : null;
 }
 
 // דיליי התחלתי לפני הבדיקה האוטומטית, באותו עיקרון בדיוק כמו ב-useVersionCheck -
@@ -129,9 +119,7 @@ export const ConnectionDiagnosticBanner: React.FC = () => {
   const os = detectOS();
   const showUptimeHelp = report.isFixableByRestart && os !== 'other';
   const comparisonNote =
-    report.statusColor !== 'Green' && metrics && externalConnectivity
-      ? buildComparisonNote(metrics.latencyMs, externalConnectivity)
-      : null;
+    report.statusColor !== 'Green' && externalConnectivity ? buildComparisonNote(externalConnectivity) : null;
 
   return (
     <div

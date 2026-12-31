@@ -13,7 +13,10 @@ public record ClientTelemetryProbeDto(
     int PingAttempts,
     int PingFailures,
     string UserAgent,
-    string CurrentUrl
+    string CurrentUrl,
+    // אותה מדידה מול Google, שלא קשור אלינו. null - דפדפן שעוד מריץ גרסה ישנה
+    double? ExternalLatencyMs = null,
+    int? ExternalPingFailures = null
 );
 
 public record TelemetryDiagnosticReport(
