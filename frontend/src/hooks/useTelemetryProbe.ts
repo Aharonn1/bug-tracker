@@ -5,15 +5,14 @@ import { API_BASE_URL } from '../config';
 import { getReportingTenantId } from '../utils/tenant';
 import { reportHandledApiFailure } from '../utils/errorReporting';
 
-// /health ולא /api/Bugs בכוונה - זה endpoint קליל וללא אימות, בדיוק בשביל
-// מדידת latency טהורה. פינג ל-endpoint עסקי כבד (עם אימות ושאילתת DB מלאה)
-// גרם בעבר ל"לולאה עצמית": 15 בקשות כבדות ומקבילות מנפחות את זמן התגובה,
-// שגורם לזיהוי שגוי של "רשת איטית", שיוצר תקרית - בכל טעינת דף מחדש.
+// הכתובת הראשית של השרת, שעונה בלי לגעת במסד. לא /health: הוא בודק גם את
+// המסד, ומסד איטי נראה ללקוח כמו "האינטרנט שלך איטי". ולא קריאה עסקית כמו
+// /api/Bugs, שמעמיסה על השרת וכך יוצרת בעצמה את האיטיות שהיא מודדת.
 // PING_ATTEMPTS ירד מ-15 ל-5: הבדיקה רצה אצל כל משתמש בכל טעינת דף, וכל ping
 // נספר במגבלת 300 הבקשות לדקה לכתובת IP (ראו Program.cs) - משרד שלם יושב
 // מאחורי IP אחד, אז 15 לכל כניסה הביאו משרד גדול למגבלה כבר בשעת הבוקר.
 // הראשון לא נספר בממוצע, כך שנשארות 4 מדידות אמיתיות
-const LATENCY_PING_URL = `${API_BASE_URL}/health`;
+const LATENCY_PING_URL = `${API_BASE_URL}/`;
 const PING_ATTEMPTS = 5;
 const PING_TIMEOUT_MS = 4000;
 
@@ -34,16 +33,12 @@ function measureExecutionLagMs(): Promise<number> {
 
 // ניסיון תקשורת בודד - לעולם לא נכשל (throw), רק מחזיר null כשהוא נכשל/נתקע,
 // כדי שאובדן חיבור אמיתי ייספר כניתוק ולא יפיל את כל הבדיקה
-async function pingOnce(): Promise<number | null> {
+async function pingOnce(url: string, mode: RequestMode): Promise<number | null> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
   const start = performance.now();
   try {
-    await fetch(LATENCY_PING_URL, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
+    await fetch(url, { method: 'GET', mode, cache: 'no-store', signal: controller.signal });
     return performance.now() - start;
   } catch {
     return null;
@@ -52,62 +47,24 @@ async function pingOnce(): Promise<number | null> {
   }
 }
 
-// כמה ניסיונות תקשורת רצופים (כמו ping -c) - ולכן באמת ברצף (await בתוך
-// הלולאה, לא Promise.all) ולא במקביל: הניסיון הראשון לפעמים כולל עלות
-// חד-פעמית של פתיחת חיבור (TCP/TLS קר) שלא משקפת latency יציב, ובריצה
-// במקביל העלות הזו הייתה עלולה "להידבק" לכמה ניסיונות בו-זמנית במקום
-// להתבודד באחד. מוציאים את התוצאה הראשונה מהממוצע (לא מספירת הכשלים
-// עצמה) כדי שחיבור-קר בודד לא יטה את הממוצע כלפי מעלה
-async function measureConnectivity(): Promise<{ latencyMs: number; pingAttempts: number; pingFailures: number }> {
+// ברצף ולא במקביל (כמו ping -c): הניסיון הראשון כולל גם את פתיחת החיבור, ולכן
+// לא נכנס לממוצע. במקביל, הזמן הזה היה נדבק לכמה ניסיונות. כישלון נספר תמיד
+async function measurePings(url: string, attempts: number, mode: RequestMode): Promise<ExternalConnectivityResult> {
   const results: (number | null)[] = [];
-  for (let i = 0; i < PING_ATTEMPTS; i++) {
-    results.push(await pingOnce());
+  for (let i = 0; i < attempts; i++) {
+    results.push(await pingOnce(url, mode));
   }
 
-  const successful = results.filter((r): r is number => r !== null);
-  const pingFailures = PING_ATTEMPTS - successful.length;
+  const isSuccess = (r: number | null): r is number => r !== null;
+  const successful = results.filter(isSuccess);
+  const warm = results.slice(1).filter(isSuccess);
+  const samples = warm.length > 0 ? warm : successful;
 
-  const [, ...restResults] = results;
-  const warmSuccessful = restResults.filter((r): r is number => r !== null);
-  const samplesForAverage = warmSuccessful.length > 0 ? warmSuccessful : successful;
-  const latencyMs =
-    samplesForAverage.length > 0
-      ? samplesForAverage.reduce((sum, v) => sum + v, 0) / samplesForAverage.length
-      : null;
-
-  return { latencyMs: latencyMs ?? PING_TIMEOUT_MS, pingAttempts: PING_ATTEMPTS, pingFailures };
-}
-
-// כמו pingOnce, אבל mode: 'no-cors' - gstatic.com לא שולח
-// Access-Control-Allow-Origin, אז הדפדפן לא נותן לקוד לקרוא את תוכן
-// התשובה (status/body). זה בסדר גמור כאן: לא צריך לקרוא כלום, רק למדוד
-// כמה זמן לקח לבקשה להשלים - וזה עובד גם על "opaque response"
-async function pingExternalOnce(): Promise<number | null> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
-  const start = performance.now();
-  try {
-    await fetch(EXTERNAL_PING_URL, {
-      method: 'GET',
-      mode: 'no-cors',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    return performance.now() - start;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-async function measureExternalConnectivity(): Promise<ExternalConnectivityResult> {
-  const results = await Promise.all(Array.from({ length: EXTERNAL_PING_ATTEMPTS }, () => pingExternalOnce()));
-  const successful = results.filter((r): r is number => r !== null);
-  const pingFailures = EXTERNAL_PING_ATTEMPTS - successful.length;
-  const latencyMs = successful.length > 0 ? successful.reduce((sum, v) => sum + v, 0) / successful.length : null;
-
-  return { latencyMs, pingAttempts: EXTERNAL_PING_ATTEMPTS, pingFailures };
+  return {
+    latencyMs: samples.length > 0 ? samples.reduce((sum, v) => sum + v, 0) / samples.length : null,
+    pingAttempts: attempts,
+    pingFailures: attempts - successful.length,
+  };
 }
 
 // שיא זמן הפריים על פני חלון דגימה קצר - קפיצות גבוהות מרמזות על גימגום תצוגה
@@ -141,8 +98,9 @@ function measureFrameJankMs(sampleWindowMs = 600): Promise<number | null> {
 // כשגם השרת שלנו לא עונה, אי אפשר לבקש ממנו אבחנה - אבל כבר יש לנו מקומית
 // את תוצאות ה-ping, אז אפשר לבנות אבחנה בסיסית בלי להסתיר את הבאנר לגמרי
 function buildFallbackReport(dto: ClientTelemetryProbeDto): TelemetryDiagnosticReport {
-  // כשל בודד רגיל ברשת סלולרית - אותו סף כמו בשרת (TelemetryAnalysisService)
-  if (dto.pingFailures >= 2) {
+  // כשל בודד רגיל ברשת סלולרית - אותו סף כמו בשרת (TelemetryAnalysisService).
+  // אם Google עונה, האינטרנט עובד והבעיה אצלנו
+  if (dto.pingFailures >= 2 && dto.externalPingFailures > 0) {
     const lossPercent = Math.round((100 * dto.pingFailures) / dto.pingAttempts);
     return {
       statusColor: 'Red',
@@ -175,10 +133,11 @@ export const useTelemetryProbe = () => {
       setError(null);
 
       const [connectivity, executionLagMs, frameJankMs, external] = await Promise.all([
-        measureConnectivity(),
+        measurePings(LATENCY_PING_URL, PING_ATTEMPTS, 'cors'),
         measureExecutionLagMs(),
         measureFrameJankMs(),
-        measureExternalConnectivity(),
+        // gstatic לא מתיר לקרוא את התשובה מאתר אחר, אבל כאן רק מודדים זמן
+        measurePings(EXTERNAL_PING_URL, EXTERNAL_PING_ATTEMPTS, 'no-cors'),
       ]);
 
       setExternalConnectivity(external);
@@ -188,7 +147,7 @@ export const useTelemetryProbe = () => {
       const probeDto: ClientTelemetryProbeDto = {
         tenantId: getReportingTenantId(),
         stationId: null,
-        latencyMs: connectivity.latencyMs,
+        latencyMs: connectivity.latencyMs ?? PING_TIMEOUT_MS,
         effectiveConnectionType: connection?.effectiveType ?? null,
         downlinkSpeedMbps: connection?.downlink ?? null,
         executionLagMs,
@@ -199,6 +158,8 @@ export const useTelemetryProbe = () => {
         pingFailures: connectivity.pingFailures,
         userAgent: navigator.userAgent,
         currentUrl: window.location.href,
+        externalLatencyMs: external.latencyMs,
+        externalPingFailures: external.pingFailures,
       };
 
       setMetrics(probeDto);

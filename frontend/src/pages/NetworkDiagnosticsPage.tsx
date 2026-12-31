@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { colors, radius, spacing } from '../styles/theme';
 import { Card } from '../components/ui/Card';
 import { SectionHeader } from '../components/ui/SectionHeader';
-import { measureDownloadReliability, estimateDownloadTimeMs, formatDuration, monitorPingOnce, type DownloadReliabilityResult } from '../utils/measureDownloadSpeed';
+import { measureDownload, measureUpload, estimateTransferTimeMs, formatDuration, isUnstable, monitorDownloadOnce, type SpeedResult } from '../utils/measureSpeed';
 import { telemetryService } from '../api/telemetryService';
 import type { GatewayDiagnosticResult } from '../types/telemetry.types';
 import { InfoButton } from '../components/ui/InfoButton';
@@ -11,12 +11,14 @@ import { MetricInfoModal, type MetricExplain } from '../components/ui/MetricInfo
 const SPEED_TEST_EXPLAIN: MetricExplain = {
   source: 'frontend',
   body: [
-    'זו בדיקה שרצה כולה בדפדפן - לא פונה לשום endpoint בשרת שלנו. היא מורידה קובץ בדיקה (5MB) שיושב על אותו אתר (Same-Origin), 5 פעמים ברצף, ומודדת זמן בפועל.',
+    'הורדה: הדפדפן מוריד קובץ בדיקה (5MB) שיושב על האתר, 5 פעמים ברצף, ומודד זמן בפועל. בחיבור איטי הוא עוצר אחרי 8 שניות ומחשב לפי מה שכבר ירד.',
+    'העלאה: הדפדפן שולח לשרת שלנו נתונים אקראיים, 5 פעמים ברצף, והשרת זורק אותם. הגודל מתאים את עצמו למהירות, עד 2MB בכל פעם.',
     'המטרה: להבחין בין בעיה ברשת של הלקוח לבין בעיה אצלנו או במערכת חיצונית - אם ההורדה מהאתר שלנו עצמו איטית, זה מצביע על הרשת המקומית, לא על נט המשפט.',
   ],
   qa: [
     { q: 'זה בודק את המהירות מול השרת שלנו, או מול נט המשפט?', a: 'מול השרת שלנו בלבד - קובץ בדיקה שיושב אצלנו. זה בכוונה, כדי לבודד אם האיטיות היא ברשת של הלקוח עצמה.' },
-    { q: 'זה שולח מידע לשרת כשהוא בודק?', a: 'לא - הבדיקה כולה מתבצעת בדפדפן של המשתמש, אין קריאת API לשרת שלנו בחלק הזה בכלל.' },
+    { q: 'זה שולח מידע לשרת כשהוא בודק?', a: 'רק נתונים אקראיים, כדי למדוד את מהירות ההעלאה. הם נזרקים מיד. שום קובץ או פרט של המשתמש לא נשלח, והתוצאה לא נשמרת אצלנו.' },
+    { q: 'למה ההעלאה חשובה?', a: 'שידור מסמכים לנט המשפט או להוצאה לפועל תלוי במהירות ההעלאה. בהרבה חיבורים היא נמוכה בהרבה ממהירות ההורדה.' },
     { q: 'למה 5 ניסיונות ולא בדיקה אחת?', a: 'כדי לתפוס גם יציבות, לא רק מהירות רגעית - ניתוק חוזר בכמה ניסיונות קצרים מנבא התנהגות דומה גם בהורדה ארוכה אמיתית.' },
   ],
 };
@@ -77,6 +79,11 @@ const FILE_SIZE_PRESETS = [
   { label: 'תיק ענק (עד כ-3GB)', bytes: 3 * 1024 * 1024 * 1024 },
 ];
 
+const UPLOAD_SIZE_PRESETS = [
+  { label: 'מסמך בודד (5MB)', bytes: 5 * 1024 * 1024 },
+  { label: 'כמה סריקות (50MB)', bytes: 50 * 1024 * 1024 },
+];
+
 // פירוש מעשי של המהירות הנמדדת, ביחס לתרחיש האמיתי שמטריד את המשתמשים -
 // הורדת קבצים כבדים ממערכות ממשלתיות כמו נט המשפט/ההוצאה לפועל. הספים
 // נבחרו לפי תחושת המתנה סבירה לקובץ בגודל כמה MB, לא נתון רשמי
@@ -90,17 +97,27 @@ function describeDownloadSpeed(mbps: number): { text: string; color: string } {
   return { text: 'מהירות נמוכה - צפויה המתנה ארוכה בהורדת קבצים כבדים. זו כנראה הסיבה האמיתית לתחושת האיטיות, לא תקלה אצלנו.', color: colors.dangerSoft };
 }
 
-// X מתוך 5 ניסיונות נכשלו - חשוב בדיוק כמו המהירות עצמה: הורדה של קובץ
-// ענק נמשכת שעות, ואם כבר עכשיו, בבדיקה של כמה שניות, יש ניתוקים - הסיכוי
-// לניתוק גם באמצע הורדה ארוכה אמיתי, לא רק תיאורטי
-function describeReliability(result: DownloadReliabilityResult): { text: string; color: string } | null {
-  const failures = result.totalAttempts - result.successCount;
-  if (failures === 0) return null;
+function describeUploadSpeed(mbps: number): { text: string; color: string } {
+  if (mbps >= 5) {
+    return { text: 'מהיר מספיק לשידור מסמכים וסריקות בלי המתנה משמעותית.', color: colors.successSoft };
+  }
+  if (mbps >= 1) {
+    return { text: 'מהירות בינונית - שידור של סריקות כבדות או הרבה מסמכים ביחד ייקח זמן.', color: colors.warningSoft };
+  }
+  return { text: 'מהירות נמוכה - שידור מסמכים צפוי להיות איטי ועלול להיכשל באמצע. כדאי לפנות לספק האינטרנט.', color: colors.dangerSoft };
+}
 
-  return {
-    text: `זוהו ניתוקים בבדיקה עצמה (${failures} מתוך ${result.totalAttempts} ניסיונות נכשלו) - יש סיכוי ממשי לניתוק גם באמצע הורדה ארוכה של קובץ גדול.`,
-    color: colors.warningSoft,
-  };
+// חשוב כמו המהירות עצמה: העברה של תיק גדול נמשכת הרבה זמן, ומה שקורה כבר
+// בבדיקה של כמה שניות יקרה כנראה גם באמצע
+function describeReliability(result: SpeedResult): string | null {
+  const failures = result.totalAttempts - result.successCount;
+  if (failures > 0) {
+    return `זוהו ניתוקים בבדיקה עצמה (${failures} מתוך ${result.totalAttempts} ניסיונות נכשלו) - יש סיכוי ממשי לניתוק גם באמצע העברה של קובץ גדול.`;
+  }
+  if (isUnstable(result)) {
+    return 'החיבור לא יציב: המהירות קופצת בין ניסיון לניסיון. ב-Wi-Fi כדאי להתקרב לנתב או לנסות כבל.';
+  }
+  return null;
 }
 
 // Healthy/Degraded/Down/Unknown - ראו GatewayDiagnosticResult בבקאנד
@@ -137,20 +154,78 @@ const ActionButton: React.FC<{ onClick: () => void; disabled?: boolean; children
   </button>
 );
 
+const SpeedResultBox: React.FC<{
+  title: string;
+  result: SpeedResult;
+  describe: (mbps: number) => { text: string; color: string };
+  presets: { label: string; bytes: number }[];
+}> = ({ title, result, describe, presets }) => {
+  const { avgMbps, minMbps, maxMbps } = result;
+  const speed = avgMbps === null ? null : describe(avgMbps);
+  const reliability = describeReliability(result);
+
+  return (
+    <div
+      style={{
+        marginTop: '14px',
+        padding: '10px 12px',
+        backgroundColor: colors.surface,
+        border: `1px solid ${colors.borderSubtle}`,
+        borderRadius: radius.sm,
+      }}
+    >
+      <div style={{ fontSize: '12.5px', color: colors.textSecondary, marginBottom: '2px' }}>{title}</div>
+      {avgMbps === null || speed === null ? (
+        <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: colors.dangerSoft }}>
+          כל {result.totalAttempts} הניסיונות נכשלו - ייתכן שהחיבור מנותק כרגע.
+        </div>
+      ) : (
+        <>
+          <div style={{ fontSize: '16px', fontWeight: 700, color: colors.textPrimary, marginBottom: '2px' }}>
+            {avgMbps.toFixed(1)} Mbps (ממוצע)
+          </div>
+          <div style={{ fontSize: '11.5px', color: colors.textMuted, marginBottom: '8px' }}>
+            הכי איטי {minMbps!.toFixed(1)}, הכי מהיר {maxMbps!.toFixed(1)} · {result.successCount} מתוך {result.totalAttempts} ניסיונות הצליחו
+          </div>
+          <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: speed.color, marginBottom: '10px' }}>{speed.text}</div>
+
+          {reliability && (
+            <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: colors.warningSoft, marginBottom: '12px' }}>⚠️ {reliability}</div>
+          )}
+
+          <div style={{ borderTop: `1px solid ${colors.borderSubtle}`, paddingTop: '10px' }}>
+            <div style={{ fontSize: '11.5px', color: colors.textMuted, marginBottom: '6px' }}>
+              זמן {title} משוער, לפי המהירות שנמדדה:
+            </div>
+            <div style={{ display: 'grid', gap: '4px' }}>
+              {presets.map((preset) => (
+                <div key={preset.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
+                  <span style={{ color: colors.textSecondary }}>{preset.label}</span>
+                  <span style={{ color: colors.textPrimary, fontWeight: 600 }}>
+                    {formatDuration(estimateTransferTimeMs(preset.bytes, avgMbps))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 const NetworkDiagnosticsPage: React.FC = () => {
-  const [speedTest, setSpeedTest] = useState<AsyncState<DownloadReliabilityResult>>({ status: 'idle' });
+  const [speedTest, setSpeedTest] = useState<AsyncState<{ download: SpeedResult; upload: SpeedResult }>>({ status: 'idle' });
   const [gatewayCheck, setGatewayCheck] = useState<AsyncState<GatewayDiagnosticResult>>({ status: 'idle' });
   const [infoOpen, setInfoOpen] = useState<'speed' | 'gateway' | 'monitor' | null>(null);
 
   const runSpeedTest = async () => {
     setSpeedTest({ status: 'loading' });
     try {
-      const result = await measureDownloadReliability();
-      if (result.avgMbps === null) {
-        setSpeedTest({ status: 'error', message: 'כל ניסיונות הבדיקה נכשלו - ייתכן שהחיבור מנותק כרגע.' });
-        return;
-      }
-      setSpeedTest({ status: 'done', data: result });
+      // בזה אחר זה: יחד הן היו מאטות זו את זו
+      const download = await measureDownload();
+      const upload = await measureUpload();
+      setSpeedTest({ status: 'done', data: { download, upload } });
     } catch (err: any) {
       setSpeedTest({ status: 'error', message: err?.message || 'בדיקת המהירות נכשלה' });
     }
@@ -180,12 +255,12 @@ const NetworkDiagnosticsPage: React.FC = () => {
 
     const tick = async () => {
       const [downloadResult, gatewayResult] = await Promise.allSettled([
-        monitorPingOnce(),
+        monitorDownloadOnce(),
         telemetryService.getNetMishpatStatus(),
       ]);
       if (cancelled) return;
 
-      const mbps = downloadResult.status === 'fulfilled' && downloadResult.value.success ? downloadResult.value.mbps : null;
+      const mbps = downloadResult.status === 'fulfilled' ? downloadResult.value : null;
       const netMishpatStatus = gatewayResult.status === 'fulfilled' ? gatewayResult.value.status : null;
 
       setLiveLog((prev) => [...prev, { time: new Date().toLocaleTimeString('he-IL'), mbps, netMishpatStatus }]);
@@ -218,9 +293,9 @@ const NetworkDiagnosticsPage: React.FC = () => {
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: spacing.lg }}>
-        <Card title="מהירות וחוזק החיבור להורדת קבצים" action={<InfoButton onClick={() => setInfoOpen('speed')} />}>
+        <Card title="מהירות ויציבות החיבור" action={<InfoButton onClick={() => setInfoOpen('speed')} />}>
           <p style={{ margin: '0 0 14px', fontSize: '13px', color: colors.textSecondary, lineHeight: 1.6 }}>
-            מורידה קובץ בדיקה (5MB) כמה פעמים ברצף, כדי למדוד גם מהירות וגם יציבות - בדיוק מה שמשפיע על הורדת תיקים גדולים וארוכות-זמן.
+            בודקת הורדה (כמו תיק מנט המשפט) והעלאה (כמו שידור מסמכים), כמה פעמים ברצף, כדי לראות גם מהירות וגם יציבות.
           </p>
 
           <ActionButton onClick={runSpeedTest} disabled={speedTest.status === 'loading'}>
@@ -229,54 +304,27 @@ const NetworkDiagnosticsPage: React.FC = () => {
 
           {speedTest.status === 'loading' && (
             <p style={{ marginTop: '12px', fontSize: '12.5px', color: colors.textMuted }}>
-              מוריד קובץ בדיקה כמה פעמים ברצף...
+              בודק הורדה ואחריה העלאה. בחיבור איטי זה יכול לקחת כדקה וחצי.
             </p>
           )}
           {speedTest.status === 'error' && (
             <p style={{ marginTop: '12px', fontSize: '12.5px', color: colors.dangerSoft }}>{speedTest.message}</p>
           )}
           {speedTest.status === 'done' && (
-            <div
-              style={{
-                marginTop: '14px',
-                padding: '10px 12px',
-                backgroundColor: colors.surface,
-                border: `1px solid ${colors.borderSubtle}`,
-                borderRadius: radius.sm,
-              }}
-            >
-              <div style={{ fontSize: '16px', fontWeight: 700, color: colors.textPrimary, marginBottom: '2px' }}>
-                {speedTest.data.avgMbps!.toFixed(1)} Mbps (ממוצע)
-              </div>
-              <div style={{ fontSize: '11.5px', color: colors.textMuted, marginBottom: '8px' }}>
-                {speedTest.data.successCount} מתוך {speedTest.data.totalAttempts} ניסיונות הצליחו
-              </div>
-              <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: describeDownloadSpeed(speedTest.data.avgMbps!).color, marginBottom: '10px' }}>
-                {describeDownloadSpeed(speedTest.data.avgMbps!).text}
-              </div>
-
-              {describeReliability(speedTest.data) && (
-                <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: describeReliability(speedTest.data)!.color, marginBottom: '12px' }}>
-                  ⚠️ {describeReliability(speedTest.data)!.text}
-                </div>
-              )}
-
-              <div style={{ borderTop: `1px solid ${colors.borderSubtle}`, paddingTop: '10px' }}>
-                <div style={{ fontSize: '11.5px', color: colors.textMuted, marginBottom: '6px' }}>
-                  זמן הורדה משוער, לפי המהירות שנמדדה:
-                </div>
-                <div style={{ display: 'grid', gap: '4px' }}>
-                  {FILE_SIZE_PRESETS.map((preset) => (
-                    <div key={preset.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
-                      <span style={{ color: colors.textSecondary }}>{preset.label}</span>
-                      <span style={{ color: colors.textPrimary, fontWeight: 600 }}>
-                        {formatDuration(estimateDownloadTimeMs(preset.bytes, speedTest.data.avgMbps!))}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <>
+              <SpeedResultBox
+                title="הורדה"
+                result={speedTest.data.download}
+                describe={describeDownloadSpeed}
+                presets={FILE_SIZE_PRESETS}
+              />
+              <SpeedResultBox
+                title="העלאה"
+                result={speedTest.data.upload}
+                describe={describeUploadSpeed}
+                presets={UPLOAD_SIZE_PRESETS}
+              />
+            </>
           )}
         </Card>
 
@@ -376,7 +424,7 @@ const NetworkDiagnosticsPage: React.FC = () => {
 
       {infoOpen === 'speed' && (
         <MetricInfoModal
-          title="מהירות וחוזק החיבור להורדת קבצים"
+          title="מהירות ויציבות החיבור"
           source={SPEED_TEST_EXPLAIN.source}
           body={SPEED_TEST_EXPLAIN.body}
           qa={SPEED_TEST_EXPLAIN.qa}

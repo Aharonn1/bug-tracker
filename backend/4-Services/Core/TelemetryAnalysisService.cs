@@ -9,9 +9,27 @@ public class TelemetryAnalysisService
     private const int MinPingFailures = 2;
     private const double SlowLatencyMs = 400;
     private const double UnusableLatencyMs = 1000;
+    // הרבה מתחת ל-SlowLatencyMs, כדי להאשים את עצמנו רק כשההפרש ברור
+    private const double FastExternalLatencyMs = 200;
 
     public TelemetryDiagnosticReport AnalyzeClientMetrics(ClientTelemetryProbeDto dto)
     {
+        // 0. Google עונה מהר ובלי כשלים, ורק אלינו איטי או מנותק: האינטרנט של
+        // הלקוח תקין, ואסור לשלוח אותו לבדוק את הראוטר
+        var internetIsFine = dto.ExternalPingFailures == 0 && dto.ExternalLatencyMs < FastExternalLatencyMs;
+        var unusable = dto.PingFailures >= MinPingFailures || dto.LatencyMs > UnusableLatencyMs;
+        if (internetIsFine && (unusable || dto.LatencyMs >= SlowLatencyMs))
+        {
+            return new TelemetryDiagnosticReport(
+                StatusColor: unusable ? "Red" : "Yellow",
+                SummaryTitle: "האתר שלנו מגיב לאט כרגע",
+                ActionableRecommendation: "בדקנו גם מול Google, והאינטרנט שלך תקין. האיטיות היא כנראה אצלנו, ואין צורך לבדוק את הראוטר או להתקשר לספק. "
+                    + (unusable ? "התקלה דווחה אלינו אוטומטית." : "אפשר להמשיך לעבוד כרגיל."),
+                IsIssueLocalToClient: false,
+                IsFixableByRestart: false
+            );
+        }
+
         // 1. זיהוי ניתוקים בפועל (Packet Loss) - עדיפות עליונה, כי זה חמור מאיטיות רגילה
         // ומקורו כמעט תמיד בספק האינטרנט (ISP), לא במחשב או בראוטר המקומי
         if (dto.PingAttempts > 0 && dto.PingFailures >= MinPingFailures)
