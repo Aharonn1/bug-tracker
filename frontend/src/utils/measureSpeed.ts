@@ -1,12 +1,11 @@
 // בדיקת מהירות ויציבות אמיתית - שונה מהותית מה-ping ב-useTelemetryProbe, שמודד רק
-// זמן תגובה. ההורדה היא של קובץ שיושב על האתר עצמו (same-origin), בלי תלות
-// בשרת חיצוני. הבייטים אקראיים כדי שאי אפשר יהיה לדחוס אותם בדרך
+// זמן תגובה. שני הכיוונים נמדדים מול אותו שרת שלנו, כדי שאפשר יהיה להשוות ביניהם
 import { ApiResponseError } from '../api/apiClient';
 import { telemetryService } from '../api/telemetryService';
 
-const DOWNLOAD_FILE_PATH = '/speedtest-5mb.bin';
+const DOWNLOAD_KB = 5 * 1024;
 // קובץ קטן למעקב החי, שרץ כל כמה שניות עד חצי שעה: 5MB בקצב הזה היו מאות MB
-const MONITOR_FILE_PATH = '/speedtest-200kb.bin';
+const MONITOR_KB = 200;
 
 // כמה ניסיונות נפרדים ברצף, כי הורדה של תיק גדול יכולה להימשך שעות: כך רואים גם
 // ניתוקים וגם אם המהירות קופצת. לא במקביל, כי זה היה מנפח את המהירות
@@ -34,20 +33,24 @@ export interface SpeedResult {
 
 const toMbps = (bytes: number, ms: number) => (bytes * 8) / (ms / 1000) / 1_000_000;
 
+// השרת ענה, אז זה לא ניתוק
+const refused = (error: ApiResponseError) =>
+  error.status === 429 ? new Error('בוצעו הרבה בדיקות מהמשרד בדקה האחרונה. נסו שוב בעוד דקה.') : error;
+
 // null = ניתוק
-async function downloadOnce(path: string): Promise<number | null> {
+async function downloadOnce(kb: number): Promise<number | null> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), DOWNLOAD_TIME_LIMIT_MS);
-  // cache-busting ייחודי לכל ניסיון - כמה ניסיונות יכולים לקרות באותה מילישנייה
-  const url = `${path}?cb=${Date.now()}-${Math.random()}`;
-  const start = performance.now();
+  let start = performance.now();
   let received = 0;
   let lastByteAt = start;
 
   try {
-    const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
-    if (!res.ok || !res.body) return null;
+    const res = await telemetryService.downloadTest(kb, controller.signal);
+    if (!res.body) return null;
 
+    // מכאן הנתונים זורמים. ההמתנה לתשובה היא זמן תגובה, לא מהירות
+    start = lastByteAt = performance.now();
     const reader = res.body.getReader();
     while (true) {
       const { done, value } = await reader.read();
@@ -55,7 +58,8 @@ async function downloadOnce(path: string): Promise<number | null> {
       received += value.byteLength;
       lastByteAt = performance.now();
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiResponseError) throw refused(error);
     const now = performance.now();
     const justSlow = controller.signal.aborted && received > 0 && now - lastByteAt < STALL_MS;
     return justSlow ? toMbps(received, now - start) : null;
@@ -64,7 +68,7 @@ async function downloadOnce(path: string): Promise<number | null> {
   }
 }
 
-export const monitorDownloadOnce = () => downloadOnce(MONITOR_FILE_PATH);
+export const monitorDownloadOnce = () => downloadOnce(MONITOR_KB);
 
 // טקסט ולא בייטים, כי השרת דוחה כל גוף בקשה שאינו JSON
 function randomText(length: number): string {
@@ -81,12 +85,7 @@ async function uploadOnce(content: string): Promise<number | null> {
     await telemetryService.uploadTest(content, UPLOAD_TIMEOUT_MS);
     return performance.now() - start;
   } catch (error) {
-    // השרת ענה, אז זה לא ניתוק
-    if (error instanceof ApiResponseError) {
-      throw error.status === 429
-        ? new Error('בוצעו הרבה בדיקות מהמשרד בדקה האחרונה. נסו שוב בעוד דקה.')
-        : error;
-    }
+    if (error instanceof ApiResponseError) throw refused(error);
     return null;
   }
 }
@@ -104,7 +103,7 @@ function summarize(speeds: (number | null)[]): SpeedResult {
 
 export async function measureDownload(): Promise<SpeedResult> {
   const speeds: (number | null)[] = [];
-  for (let i = 0; i < ATTEMPTS; i++) speeds.push(await downloadOnce(DOWNLOAD_FILE_PATH));
+  for (let i = 0; i < ATTEMPTS; i++) speeds.push(await downloadOnce(DOWNLOAD_KB));
   return summarize(speeds);
 }
 

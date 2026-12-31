@@ -44,7 +44,7 @@ function randomHex(bytes: number): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// הפנייה היחידה לשרת בכל האפליקציה. גוף התשובה נקרא בתוך מגבלת הזמן, כי
+// הפנייה לשרת בכל האפליקציה, חוץ מ-openStream. גוף התשובה נקרא בתוך מגבלת הזמן, כי
 // ברשת חלשה החיבור יכול להיתקע גם אחרי שהכותרות כבר הגיעו
 export async function send(path: string, options: SendOptions = {}): Promise<RawResponse> {
   const { method = 'GET', body, tenantId, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
@@ -81,6 +81,16 @@ function parseJson(text: string): any {
   } catch {
     return null;
   }
+}
+
+// תשובה שנקראת תוך כדי הגעה, למדידת מהירות. ניתוק נזרק כמו שהוא
+export async function openStream(path: string, failureMessage: string, signal: AbortSignal): Promise<Response> {
+  const res = await fetch(`${API_BASE_URL}/api/${path}`, { headers: tenantHeaders({}), cache: 'no-store', signal });
+  if (!res.ok) {
+    throwIfSessionExpired(res.status);
+    throw new ApiResponseError(`${failureMessage} (${res.status})`, res.status, `GET /api/${path.split('?')[0]}`, '');
+  }
+  return res;
 }
 
 interface RequestOptions extends SendOptions {
