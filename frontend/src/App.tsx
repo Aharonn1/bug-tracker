@@ -34,6 +34,7 @@ const AzureInfrastructureHealthPage = lazyPage(() => import('./pages/AzureInfras
 const BugsPage = lazyPage(() => import('./pages/BugsPage'));
 const NewBugPage = lazyPage(() => import('./pages/NewBugPage'));
 const NetworkDiagnosticsPage = lazyPage(() => import('./pages/NetworkDiagnosticsPage'));
+const MyInternetPage = lazyPage(() => import('./pages/MyInternetPage'));
 const SecurityTrustPage = lazyPage(() => import('./pages/SecurityTrustPage'));
 const OfficesOverviewPage = lazyPage(() => import('./pages/OfficesOverviewPage'));
 const LoginSecurityPage = lazyPage(() => import('./pages/LoginSecurityPage'));
@@ -220,6 +221,8 @@ const Dashboard: React.FC<{ user: AuthUser; onLogout: () => void }> = ({ user, o
           {currentView === 'new-bug' && (
             <NewBugPage onBugCreated={() => setCurrentView('bugs')} />
           )}
+
+          {currentView === 'my-internet' && <MyInternetPage />}
 
           {currentView === 'network-diagnostics' && <NetworkDiagnosticsPage />}
 

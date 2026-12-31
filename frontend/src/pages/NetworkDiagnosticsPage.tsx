@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { colors, radius, spacing } from '../styles/theme';
 import { Card } from '../components/ui/Card';
 import { SectionHeader } from '../components/ui/SectionHeader';
-import { measureDownload, measureUpload, estimateTransferTimeMs, formatDuration, isUnstable, monitorDownloadOnce, type SpeedResult } from '../utils/measureSpeed';
+import { SpeedResultBox } from '../components/SpeedResultBox';
+import { ActionButton } from '../components/ui/ActionButton';
+import { describeGatewayStatus } from '../utils/describeConnection';
+import { measureDownload, measureUpload, monitorDownloadOnce, type SpeedResult } from '../utils/measureSpeed';
 import { telemetryService } from '../api/telemetryService';
 import type { GatewayDiagnosticResult } from '../types/telemetry.types';
 import { InfoButton } from '../components/ui/InfoButton';
@@ -69,151 +72,6 @@ type AsyncState<T> =
   | { status: 'loading' }
   | { status: 'done'; data: T }
   | { status: 'error'; message: string };
-
-// משרדים גדולים יכולים לקבל קבצים עד כ-3GB (לרוב קטן משמעותית מזה, אבל
-// זו התקרה שצריך לדעת עליה) - מציגים טווח שלם במקום רק את קובץ הבדיקה
-// (5MB) עצמו, כדי לענות ישירות על "כמה זמן זה באמת ייקח לי"
-const FILE_SIZE_PRESETS = [
-  { label: 'מסמך בודד', bytes: 5 * 1024 * 1024 },
-  { label: 'תיק בינוני', bytes: 500 * 1024 * 1024 },
-  { label: 'תיק גדול', bytes: 1024 * 1024 * 1024 },
-  { label: 'תיק ענק (עד כ-3GB)', bytes: 3 * 1024 * 1024 * 1024 },
-];
-
-const UPLOAD_SIZE_PRESETS = [
-  { label: 'מסמך בודד (5MB)', bytes: 5 * 1024 * 1024 },
-  { label: 'כמה סריקות (50MB)', bytes: 50 * 1024 * 1024 },
-];
-
-// פירוש מעשי של המהירות הנמדדת, ביחס לתרחיש האמיתי שמטריד את המשתמשים -
-// הורדת קבצים כבדים ממערכות ממשלתיות כמו נט המשפט/ההוצאה לפועל. הספים
-// נבחרו לפי תחושת המתנה סבירה לקובץ בגודל כמה MB, לא נתון רשמי
-function describeDownloadSpeed(mbps: number): { text: string; color: string } {
-  if (mbps >= 10) {
-    return { text: 'מהיר מספיק להורדת קבצים כבדים (כמו סריקות מנט המשפט או ההוצאה לפועל) בלי המתנה משמעותית.', color: colors.successSoft };
-  }
-  if (mbps >= 3) {
-    return { text: 'מהירות בינונית - קבצים גדולים או הרבה קבצים ביחד עשויים לקחת זמן ניכר להורדה.', color: colors.warningSoft };
-  }
-  return { text: 'מהירות נמוכה - צפויה המתנה ארוכה בהורדת קבצים כבדים. זו כנראה הסיבה האמיתית לתחושת האיטיות, לא תקלה אצלנו.', color: colors.dangerSoft };
-}
-
-function describeUploadSpeed(mbps: number): { text: string; color: string } {
-  if (mbps >= 5) {
-    return { text: 'מהיר מספיק לשידור מסמכים וסריקות בלי המתנה משמעותית.', color: colors.successSoft };
-  }
-  if (mbps >= 1) {
-    return { text: 'מהירות בינונית - שידור של סריקות כבדות או הרבה מסמכים ביחד ייקח זמן.', color: colors.warningSoft };
-  }
-  return { text: 'מהירות נמוכה - שידור מסמכים צפוי להיות איטי ועלול להיכשל באמצע. כדאי לפנות לספק האינטרנט.', color: colors.dangerSoft };
-}
-
-// חשוב כמו המהירות עצמה: העברה של תיק גדול נמשכת הרבה זמן, ומה שקורה כבר
-// בבדיקה של כמה שניות יקרה כנראה גם באמצע
-function describeReliability(result: SpeedResult): string | null {
-  const failures = result.totalAttempts - result.successCount;
-  if (failures > 0) {
-    return `זוהו ניתוקים בבדיקה עצמה (${failures} מתוך ${result.totalAttempts} ניסיונות נכשלו) - יש סיכוי ממשי לניתוק גם באמצע העברה של קובץ גדול.`;
-  }
-  if (isUnstable(result)) {
-    return 'החיבור לא יציב: המהירות קופצת בין ניסיון לניסיון. ב-Wi-Fi כדאי להתקרב לנתב או לנסות כבל.';
-  }
-  return null;
-}
-
-// Healthy/Degraded/Down/Unknown - ראו GatewayDiagnosticResult בבקאנד
-function describeGatewayStatus(status: string): { label: string; color: string } {
-  switch (status) {
-    case 'Healthy':
-      return { label: 'נט המשפט מגיב כצפוי', color: colors.successSoft };
-    case 'Degraded':
-      return { label: 'נט המשפט מגיב, אך באיטיות/בשגיאה', color: colors.warningSoft };
-    case 'Down':
-      return { label: 'נט המשפט לא מגיב בכלל כרגע', color: colors.dangerSoft };
-    default:
-      return { label: 'לא ניתן לקבוע סטטוס כרגע', color: colors.textMuted };
-  }
-}
-
-const ActionButton: React.FC<{ onClick: () => void; disabled?: boolean; children: React.ReactNode }> = ({ onClick, disabled, children }) => (
-  <button
-    onClick={onClick}
-    disabled={disabled}
-    style={{
-      backgroundColor: disabled ? colors.cardHover : colors.accent,
-      color: '#fff',
-      border: 'none',
-      borderRadius: radius.sm,
-      padding: '9px 18px',
-      fontSize: '13.5px',
-      fontWeight: 600,
-      cursor: disabled ? 'default' : 'pointer',
-      opacity: disabled ? 0.7 : 1,
-    }}
-  >
-    {children}
-  </button>
-);
-
-const SpeedResultBox: React.FC<{
-  title: string;
-  result: SpeedResult;
-  describe: (mbps: number) => { text: string; color: string };
-  presets: { label: string; bytes: number }[];
-}> = ({ title, result, describe, presets }) => {
-  const { avgMbps, minMbps, maxMbps } = result;
-  const speed = avgMbps === null ? null : describe(avgMbps);
-  const reliability = describeReliability(result);
-
-  return (
-    <div
-      style={{
-        marginTop: '14px',
-        padding: '10px 12px',
-        backgroundColor: colors.surface,
-        border: `1px solid ${colors.borderSubtle}`,
-        borderRadius: radius.sm,
-      }}
-    >
-      <div style={{ fontSize: '12.5px', color: colors.textSecondary, marginBottom: '2px' }}>{title}</div>
-      {avgMbps === null || speed === null ? (
-        <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: colors.dangerSoft }}>
-          כל {result.totalAttempts} הניסיונות נכשלו - ייתכן שהחיבור מנותק כרגע.
-        </div>
-      ) : (
-        <>
-          <div style={{ fontSize: '16px', fontWeight: 700, color: colors.textPrimary, marginBottom: '2px' }}>
-            {avgMbps.toFixed(1)} Mbps (ממוצע)
-          </div>
-          <div style={{ fontSize: '11.5px', color: colors.textMuted, marginBottom: '8px' }}>
-            הכי איטי {minMbps!.toFixed(1)}, הכי מהיר {maxMbps!.toFixed(1)} · {result.successCount} מתוך {result.totalAttempts} ניסיונות הצליחו
-          </div>
-          <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: speed.color, marginBottom: '10px' }}>{speed.text}</div>
-
-          {reliability && (
-            <div style={{ fontSize: '12.5px', lineHeight: 1.6, color: colors.warningSoft, marginBottom: '12px' }}>⚠️ {reliability}</div>
-          )}
-
-          <div style={{ borderTop: `1px solid ${colors.borderSubtle}`, paddingTop: '10px' }}>
-            <div style={{ fontSize: '11.5px', color: colors.textMuted, marginBottom: '6px' }}>
-              זמן {title} משוער, לפי המהירות שנמדדה:
-            </div>
-            <div style={{ display: 'grid', gap: '4px' }}>
-              {presets.map((preset) => (
-                <div key={preset.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
-                  <span style={{ color: colors.textSecondary }}>{preset.label}</span>
-                  <span style={{ color: colors.textPrimary, fontWeight: 600 }}>
-                    {formatDuration(estimateTransferTimeMs(preset.bytes, avgMbps))}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
 
 const NetworkDiagnosticsPage: React.FC = () => {
   const [speedTest, setSpeedTest] = useState<AsyncState<{ provider: string | null; download: SpeedResult; upload: SpeedResult }>>({ status: 'idle' });
@@ -321,18 +179,8 @@ const NetworkDiagnosticsPage: React.FC = () => {
                   <ProviderCredit />
                 </div>
               )}
-              <SpeedResultBox
-                title="הורדה"
-                result={speedTest.data.download}
-                describe={describeDownloadSpeed}
-                presets={FILE_SIZE_PRESETS}
-              />
-              <SpeedResultBox
-                title="העלאה"
-                result={speedTest.data.upload}
-                describe={describeUploadSpeed}
-                presets={UPLOAD_SIZE_PRESETS}
-              />
+              <SpeedResultBox direction="download" result={speedTest.data.download} />
+              <SpeedResultBox direction="upload" result={speedTest.data.upload} />
             </>
           )}
         </Card>

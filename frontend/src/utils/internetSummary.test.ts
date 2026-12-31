@@ -1,0 +1,44 @@
+import { expect, it } from 'vitest';
+import type { ClientTelemetryProbeDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
+import { buildInternetReport, summarizeInternet, type InternetCheck } from './internetSummary';
+
+const speed = (avgMbps: number, minMbps = avgMbps, successCount = 5) =>
+  ({ successCount, totalAttempts: 5, avgMbps, minMbps, maxMbps: avgMbps });
+const probe = (values: Partial<ClientTelemetryProbeDto> = {}) =>
+  ({ latencyMs: 40, pingAttempts: 5, pingFailures: 0, externalLatencyMs: 20, externalPingFailures: 0, ...values }) as ClientTelemetryProbeDto;
+const serverSays = (summaryTitle: string) =>
+  ({ statusColor: 'Yellow', summaryTitle, actionableRecommendation: '' }) as TelemetryDiagnosticReport;
+
+const good: InternetCheck = {
+  identity: { provider: 'הוט', ipAddress: '192.0.2.7' },
+  metrics: probe(),
+  report: serverSays('עמדה זו חלשה מבחינה חומרתית'),
+  download: speed(50),
+  upload: speed(10),
+  gateway: { status: 'Healthy', latencyMs: 90, httpCode: 200, packetLoss: '0%' },
+};
+const title = (change: Partial<InternetCheck>) => summarizeInternet({ ...good, ...change }).title;
+
+it('does not blame the internet for a weak computer', () => {
+  expect(title({})).toBe('האינטרנט שלך תקין');
+});
+
+it('uses the server diagnosis when the response time is bad', () => {
+  expect(title({ metrics: probe({ latencyMs: 900 }), report: serverSays('האתר שלנו מגיב לאט כרגע') })).toBe('האתר שלנו מגיב לאט כרגע');
+});
+
+it.each<[string, Partial<InternetCheck>]>([
+  ['יש ניתוקים בחיבור', { download: speed(50, 50, 4) }],
+  ['האינטרנט עובד, אבל ההעלאה איטית', { upload: speed(0.5) }],
+  ['האינטרנט עובד, אבל ההורדה וההעלאה איטיות', { download: speed(1), upload: speed(0.5) }],
+  ['האינטרנט עובד, אבל המהירות לא יציבה', { download: speed(50, 10) }],
+  ['חלק מהבדיקות לא הושלמו', { upload: null }],
+  ['האינטרנט שלך תקין, אבל נט המשפט לא מגיב כרגיל', { gateway: { ...good.gateway!, status: 'Down' } }],
+])('says "%s"', (expected, change) => {
+  expect(title(change)).toBe(expected);
+});
+
+it('puts everything the provider needs in the report', () => {
+  const report = buildInternetReport(good, new Date());
+  for (const text of ['הוט', '192.0.2.7', '50.0 Mbps', '10.0 Mbps', '40ms', '20ms', 'נט המשפט מגיב כצפוי']) expect(report).toContain(text);
+});

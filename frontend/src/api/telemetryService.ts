@@ -1,4 +1,4 @@
-import type { AppServiceHealthMetricsDto, AzureHealthMonthlyDto, AzureHealthNarrativeDto, AzureServiceHealthDto, ClientTelemetryProbeDto, GatewayDiagnosticResult, OpsSummaryDto, SqlHealthMetricsDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
+import type { AppServiceHealthMetricsDto, AzureHealthMonthlyDto, AzureHealthNarrativeDto, AzureServiceHealthDto, ClientTelemetryProbeDto, GatewayDiagnosticResult, InternetProviderDto, OpsSummaryDto, SqlHealthMetricsDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
 import { AI_TIMEOUT_MS, request } from './apiClient';
 
 export const telemetryService = {
@@ -6,7 +6,7 @@ export const telemetryService = {
     return request('Telemetry/probe', 'כשל בבדיקת איכות החיבור', { method: 'POST', body: dto });
   },
 
-  getMyInternetProvider(): Promise<{ provider: string | null }> {
+  getMyInternetProvider(): Promise<InternetProviderDto> {
     return request('Telemetry/my-internet-provider', 'כשל בזיהוי ספק האינטרנט');
   },
 
