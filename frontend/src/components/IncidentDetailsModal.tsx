@@ -1,7 +1,7 @@
 import React from 'react';
 import type { SystemIncident } from '../types/bug.types';
 import { isSiteAdminEmail } from '../constants/siteAdmin';
-import { getEmployeeReporters, isTestOffice } from '../constants/tenantDisplayNames';
+import { getEmployeeReporters, getTenantDisplayName, isTestOffice } from '../constants/tenantDisplayNames';
 import { GITHUB_REPO_URL } from '../config';
 import { IncidentTraceSection } from './IncidentTraceSection';
 
@@ -31,6 +31,8 @@ export const IncidentDetailsModal: React.FC<Props> = ({ incident, onClose }) => 
   const attemptedEmail = isSiteAdminEmail(rawAttemptedEmail) ? null : rawAttemptedEmail;
   // השרת רושם אותה רק בדיווחים של משרדי הבדיקה (ראו IncidentsController.IngestIncident)
   const testSenderIp = isTestOffice(incident.tenantId) && typeof payload?.clientIp === 'string' ? payload.clientIp : null;
+  // רק בתקלה אצל ספק אינטרנט (ראו InternetCheckService.ReportProviderFaultAsync)
+  const affectedOffices = Array.isArray(payload?.affectedOffices) ? payload.affectedOffices.map(String) : [];
   // SiteAdmin לא נחשב "עובד שנתקל בתקלה" - אותו שיקול כמו בטבלה ובפילוח לפי
   // משתמש, חוץ מ"המשרד הראשי" עצמו (getEmployeeReporters)
   const employeeReporters = getEmployeeReporters(incident.tenantId, incident.reportedByUsers);
@@ -106,6 +108,17 @@ export const IncidentDetailsModal: React.FC<Props> = ({ incident, onClose }) => 
               {incident.errorMessage}
             </div>
           </section>
+
+          {affectedOffices.length > 0 && (
+            <section>
+              <div style={{ fontSize: '12px', color: '#90a0b5', fontWeight: 600, marginBottom: '6px' }}>
+                משרדים שנפגעו ({affectedOffices.length} מתוך {String(payload?.checkedOffices)} של הספק שנבדקו ב-15 הדקות שלפני ההתראה)
+              </div>
+              <div style={{ background: '#131f37', padding: '12px', borderRadius: '8px', border: '1px solid #1e293b', color: '#e2e8f0', fontSize: '13px' }}>
+                {affectedOffices.map((tenantId) => getTenantDisplayName(tenantId)).join(' · ')}
+              </div>
+            </section>
+          )}
 
           {incident.codeLocationFilePath && (
             <section>

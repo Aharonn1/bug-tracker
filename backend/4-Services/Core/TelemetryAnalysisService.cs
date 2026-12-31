@@ -12,6 +12,10 @@ public class TelemetryAnalysisService
     // הרבה מתחת ל-SlowLatencyMs, כדי להאשים את עצמנו רק כשההפרש ברור
     private const double FastExternalLatencyMs = 200;
 
+    // false גם כשהאבחנה צהובה בגלל המחשב עצמו (מעבד, תצוגה, זיכרון)
+    public static bool IsNetworkProblem(ClientTelemetryProbeDto dto) =>
+        dto.PingFailures >= MinPingFailures || dto.LatencyMs >= SlowLatencyMs;
+
     public TelemetryDiagnosticReport AnalyzeClientMetrics(ClientTelemetryProbeDto dto)
     {
         // 0. Google עונה מהר ובלי כשלים, ורק אלינו איטי או מנותק: האינטרנט של

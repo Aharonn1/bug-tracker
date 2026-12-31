@@ -9,9 +9,9 @@ import { ProviderCredit } from '../components/ui/ProviderCredit';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import { useTelemetryProbe } from '../hooks/useTelemetryProbe';
 import { colors, radius, spacing } from '../styles/theme';
-import type { GatewayDiagnosticResult, InternetProviderDto } from '../types/telemetry.types';
+import type { GatewayDiagnosticResult, InternetProviderDto, OfficeInternetNowDto } from '../types/telemetry.types';
 import { describeGatewayStatus } from '../utils/describeConnection';
-import { buildInternetReport, identityRows, pingRows, summarizeInternet } from '../utils/internetSummary';
+import { buildInternetReport, compareToOffice, identityRows, pingRows, summarizeInternet } from '../utils/internetSummary';
 import { measureDownload, measureUpload, type SpeedResult } from '../utils/measureSpeed';
 
 const EXPLAIN: MetricExplain = {
@@ -24,13 +24,13 @@ const EXPLAIN: MetricExplain = {
   qa: [
     { q: 'איך יודעים מי הספק?', a: 'לפי כתובת האינטרנט שממנה הגעתם. מי שעובד דרך שרת מרוחק או VPN יראה את הספק של השרת, ובטלפון תופיע חברת הסלולר.' },
     { q: 'זו המהירות שאני משלם עליה?', a: 'לא בהכרח. זו המהירות בפועל עד לאתר שלנו, אחרי ה-Wi-Fi והעומס במשרד. את החבילה שנקנתה רק הספק יודע.' },
-    { q: 'התוצאות נשמרות?', a: 'המהירויות לא נשמרות. אם זמן התגובה גרוע מאוד או שיש ניתוקים, נרשמת אצלנו תקלה אוטומטית, כמו בבדיקה שרצה בכל כניסה לאתר.' },
+    { q: 'התוצאות נשמרות?', a: 'כן, ל-30 יום: מהירות, זמן תגובה, ניתוקים ושם הספק, כדי לזהות בעיה שחוזרת. כתובת ה-IP לא נשמרת איתם. אם זמן התגובה גרוע מאוד או שיש ניתוקים, נרשמת אצלנו תקלה אוטומטית, כמו בבדיקה שרצה בכל כניסה לאתר.' },
   ],
 };
 
 const GRID: React.CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
   gap: spacing.lg,
 };
 
@@ -53,6 +53,7 @@ const MyInternetPage: React.FC = () => {
   const { report, metrics, runProbe } = useTelemetryProbe();
   const [identity, setIdentity] = useState<InternetProviderDto | null>(null);
   const [gateway, setGateway] = useState<GatewayDiagnosticResult | null>(null);
+  const [office, setOffice] = useState<OfficeInternetNowDto | null>(null);
   const [download, setDownload] = useState<SpeedResult | null>(null);
   const [upload, setUpload] = useState<SpeedResult | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -73,6 +74,7 @@ const MyInternetPage: React.FC = () => {
     setCopied(null);
     setIdentity(null);
     setGateway(null);
+    setOffice(null);
     setDownload(null);
     setUpload(null);
     setDownloadError(null);
@@ -83,11 +85,13 @@ const MyInternetPage: React.FC = () => {
     const [who] = await Promise.all([telemetryService.getMyInternetProvider().catch(() => null), runProbe()]);
     if (stopped()) return;
     setIdentity(who);
+    const officeCheck = telemetryService.getMyOfficeInternet().catch(() => null);
 
     // בזה אחר זה: יחד הן היו מאטות זו את זו
     setStep('בודק מהירות הורדה...');
+    let downloaded: SpeedResult | null = null;
     try {
-      const downloaded = await measureDownload();
+      downloaded = await measureDownload();
       if (stopped()) return;
       setDownload(downloaded);
     } catch (err) {
@@ -96,8 +100,9 @@ const MyInternetPage: React.FC = () => {
     }
 
     setStep('בודק מהירות העלאה...');
+    let uploaded: SpeedResult | null = null;
     try {
-      const uploaded = await measureUpload();
+      uploaded = await measureUpload();
       if (stopped()) return;
       setUpload(uploaded);
     } catch (err) {
@@ -106,9 +111,14 @@ const MyInternetPage: React.FC = () => {
     }
 
     setStep('מסיים את בדיקת נט המשפט...');
-    const gatewayResult = await gatewayCheck;
+    const [gatewayResult, officeNow] = await Promise.all([gatewayCheck, officeCheck]);
     if (stopped()) return;
     setGateway(gatewayResult);
+    setOffice(officeNow);
+    if (downloaded || uploaded) {
+      // להיסטוריה בלבד: כישלון בשמירה לא משנה למשתמש כלום
+      telemetryService.saveSpeedCheck(downloaded?.avgMbps ?? null, uploaded?.avgMbps ?? null).catch(() => {});
+    }
     setCheckedAt(new Date());
     setStep(null);
   }, [runProbe]);
@@ -122,7 +132,7 @@ const MyInternetPage: React.FC = () => {
     };
   }, [runAll]);
 
-  const check = { identity, metrics, report, download, upload, gateway };
+  const check = { identity, metrics, report, download, upload, gateway, office };
   const verdict = checkedAt ? summarizeInternet(check) : null;
   const identified = identity !== null || download !== null;
 
@@ -190,6 +200,12 @@ const MyInternetPage: React.FC = () => {
 
         <Card title="זמן תגובה וניתוקים">
           {metrics ? <Rows rows={pingRows(metrics)} /> : <Note>בודק...</Note>}
+        </Card>
+
+        <Card title="רק אצלי או בכל המשרד">
+          <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.6, color: colors.textSecondary }}>
+            {checkedAt ? compareToOffice(check) : 'בודק...'}
+          </p>
         </Card>
 
         <Card title="נט המשפט">

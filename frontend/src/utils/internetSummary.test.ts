@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ClientTelemetryProbeDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
-import { buildInternetReport, summarizeInternet, type InternetCheck } from './internetSummary';
+import { buildInternetReport, compareToOffice, summarizeInternet, type InternetCheck } from './internetSummary';
 
 const speed = (avgMbps: number, minMbps = avgMbps, successCount = 5) =>
   ({ successCount, totalAttempts: 5, avgMbps, minMbps, maxMbps: avgMbps });
@@ -16,6 +16,7 @@ const good: InternetCheck = {
   download: speed(50),
   upload: speed(10),
   gateway: { status: 'Healthy', latencyMs: 90, httpCode: 200, packetLoss: '0%' },
+  office: { colleaguesChecked: 4, colleaguesWithProblem: 0 },
 };
 const title = (change: Partial<InternetCheck>) => summarizeInternet({ ...good, ...change }).title;
 
@@ -36,6 +37,17 @@ it.each<[string, Partial<InternetCheck>]>([
   ['האינטרנט שלך תקין, אבל נט המשפט לא מגיב כרגיל', { gateway: { ...good.gateway!, status: 'Down' } }],
 ])('says "%s"', (expected, change) => {
   expect(title(change)).toBe(expected);
+});
+
+it.each<[string, number, number, number]>([
+  ['כנראה רק אצלך', 900, 4, 0],
+  ['לא רק אצלך', 900, 4, 3],
+  ['אצלך תקין, אבל', 40, 4, 3],
+  ['תקין גם אצלך', 40, 4, 0],
+  ['אין למי להשוות', 900, 0, 0],
+])('compares to the office: "%s"', (expected, latencyMs, colleaguesChecked, colleaguesWithProblem) => {
+  const report = { ...serverSays('x'), isIssueLocalToClient: true };
+  expect(compareToOffice({ metrics: probe({ latencyMs }), report, office: { colleaguesChecked, colleaguesWithProblem } })).toContain(expected);
 });
 
 it('says when the server has no provider list, instead of "unknown"', () => {

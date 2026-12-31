@@ -137,6 +137,21 @@ public class IncidentQueueTests
         Assert.Empty(context.FailedIncidentIngestions);
     }
 
+    [Fact]
+    public async Task ProviderFaultThatComesBack_ShowsTheOfficesOfTheLatestOne()
+    {
+        var worker = CreateWorker();
+        foreach (var offices in new[] { "first", "second" })
+        {
+            await new IncidentQueue(ScopeFactory).QueueIncidentAsync(
+                MakeDto("provider") with { ErrorCode = InternetCheckService.ProviderFaultCode, RawPayload = offices });
+            await worker.ProcessAsync(await CreateContext().PendingIncidentReports.SingleAsync(), CancellationToken.None);
+        }
+
+        var incident = await CreateContext().SystemErrorIncidents.IgnoreQueryFilters().Include(i => i.Details).SingleAsync();
+        Assert.Equal("second", incident.Details!.RawPayload);
+    }
+
     private async Task ResolveAsync(DateTime resolvedAt)
     {
         var context = CreateContext();

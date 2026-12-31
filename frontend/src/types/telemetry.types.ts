@@ -32,6 +32,22 @@ export interface InternetProviderDto {
   listError?: string | null;
 }
 
+// עובדים אחרים מאותו משרד ומאותו ספק, שנבדקו בשעה האחרונה
+export interface OfficeInternetNowDto {
+  colleaguesChecked: number;
+  colleaguesWithProblem: number;
+}
+
+// הבדיקות של משרד אחד ב-30 הימים האחרונים. hour הוא תחילת שעה אחת ביום אחד, ב-UTC
+export interface OfficeInternetHistoryDto {
+  usersChecked: number;
+  usersWithProblem: number;
+  averageLatencyMs: number | null;
+  averageDownloadMbps: number | null;
+  averageUploadMbps: number | null;
+  hours: { hour: string; checks: number; clientProblems: number; serverProblems: number }[];
+}
+
 // תוצאת בדיקת שער ממשלתי - תואם ל-GatewayDiagnosticResult בבקאנד
 // (DiagnosticPlugins.cs). Status הוא "Healthy" / "Degraded" / "Down" / "Unknown"
 export interface GatewayDiagnosticResult {
