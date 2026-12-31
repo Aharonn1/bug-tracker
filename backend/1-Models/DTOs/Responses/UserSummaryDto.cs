@@ -7,5 +7,7 @@ public record UserSummaryDto(
     string FullName,
     string Email,
     UserRole Role,
-    string TenantId
+    string TenantId,
+    // לפי ההתחברות האחרונה. null = לא התחבר לאחרונה, או שהכתובת לא מוכרת
+    string? InternetProvider
 );

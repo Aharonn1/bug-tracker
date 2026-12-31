@@ -410,6 +410,9 @@ builder.Services.AddScoped<AzureLiveHealthNarrativeService>();
 builder.Services.AddScoped<ClaudeCodeUpdateCheckerService>();
 builder.Services.AddHostedService<ClaudeCodeUpdateCheckWorker>();
 
+builder.Services.AddSingleton<InternetProviderDirectory>();
+builder.Services.AddHostedService<InternetProviderListWorker>();
+
 // ==========================================
 // 7. HSTS - תצורה מפורשת
 // ==========================================
