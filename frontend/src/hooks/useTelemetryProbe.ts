@@ -22,7 +22,7 @@ const PING_TIMEOUT_MS = 4000;
 // (גם הפינג לכאן יהיה איטי/ייכשל) לבין "דווקא השרת שלנו איטי" (כאן
 // יהיה מהיר, אבל ה-ping הפנימי למעלה איטי)
 const EXTERNAL_PING_URL = 'https://www.gstatic.com/generate_204';
-const EXTERNAL_PING_ATTEMPTS = 3;
+export const EXTERNAL_PING_ATTEMPTS = 3;
 
 function measureExecutionLagMs(): Promise<number> {
   return new Promise((resolve) => {

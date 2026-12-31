@@ -24,6 +24,12 @@ export interface ExternalConnectivityResult {
   pingFailures: number;
 }
 
+// הספק והכתובת של מי ששואל. ipAddress חסר עד שהשרת החדש עולה
+export interface InternetProviderDto {
+  provider: string | null;
+  ipAddress?: string;
+}
+
 // תוצאת בדיקת שער ממשלתי - תואם ל-GatewayDiagnosticResult בבקאנד
 // (DiagnosticPlugins.cs). Status הוא "Healthy" / "Degraded" / "Down" / "Unknown"
 export interface GatewayDiagnosticResult {

@@ -47,12 +47,15 @@ public class TelemetryController(
         return Ok(result);
     }
 
-    // ספק האינטרנט של מי ששואל, לפי הכתובת שממנה הגיעה הבקשה. לא נשמר
+    // ספק האינטרנט והכתובת של מי ששואל, לפי הכתובת שממנה הגיעה הבקשה. לא נשמר
     [HttpGet("my-internet-provider")]
     [Authorize]
     [ProducesResponseType(typeof(InternetProviderDto), StatusCodes.Status200OK)]
-    public IActionResult GetMyInternetProvider() =>
-        Ok(new InternetProviderDto(internetProviders.Find(TrustedClientIp.Resolve(HttpContext))));
+    public IActionResult GetMyInternetProvider()
+    {
+        var address = TrustedClientIp.Resolve(HttpContext);
+        return Ok(new InternetProviderDto(internetProviders.Find(address), address));
+    }
 
     // בדיקת מהירות העלאה: קוראים את מה שהדפדפן שולח וזורקים, בלי לפענח ובלי לשמור
     [HttpPost("upload-test")]

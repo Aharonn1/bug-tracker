@@ -4,7 +4,7 @@ import { UserRole, isAdminOrAbove } from '../types/auth.types';
 import { colors } from '../styles/theme';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
-export type DashboardView = 'incidents' | 'bugs' | 'new-bug' | 'network-diagnostics' | 'about' | 'azure-health' | 'security' | 'offices' | 'login-security' | 'ai-updates';
+export type DashboardView = 'incidents' | 'bugs' | 'new-bug' | 'network-diagnostics' | 'my-internet' | 'about' | 'azure-health' | 'security' | 'offices' | 'login-security' | 'ai-updates';
 
 interface NavbarProps {
   currentView: DashboardView;
@@ -63,6 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onViewChange, openI
     { view: 'about', label: 'מה המערכת מזהה?', adminOnly: true },
     { view: 'security', label: 'אבטחה ואמון', adminOnly: true },
     { view: 'login-security', label: 'אבטחת כניסה', adminOnly: true, badge: <NavCountBadge count={blockedIpsCount} /> },
+    { view: 'my-internet', label: 'האינטרנט שלי', adminOnly: false },
     { view: 'network-diagnostics', label: 'בדיקת רשת', adminOnly: false },
     { view: 'offices', label: 'סקירת משרדים', adminOnly: true, badge: <NavCountBadge count={officesOpenCount} /> },
     { view: 'new-bug', label: '+ דיווח תקלה חדשה', adminOnly: false },
