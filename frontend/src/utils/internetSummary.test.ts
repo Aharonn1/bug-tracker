@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import type { ClientTelemetryProbeDto, TelemetryDiagnosticReport } from '../types/telemetry.types';
 import { buildInternetReport, compareToOffice, summarizeInternet, type InternetCheck } from './internetSummary';
 
-const speed = (avgMbps: number, minMbps = avgMbps, successCount = 5) =>
-  ({ successCount, totalAttempts: 5, avgMbps, minMbps, maxMbps: avgMbps });
+const speed = (mbps: number, { unstable = false, successCount = 5 } = {}) =>
+  ({ successCount, totalAttempts: 5, mbps, minMbps: mbps, maxMbps: mbps, unstable });
 const probe = (values: Partial<ClientTelemetryProbeDto> = {}) =>
   ({ latencyMs: 40, pingAttempts: 5, pingFailures: 0, externalLatencyMs: 20, externalPingFailures: 0, ...values }) as ClientTelemetryProbeDto;
 const serverSays = (summaryTitle: string) =>
@@ -29,10 +29,10 @@ it('uses the server diagnosis when the response time is bad', () => {
 });
 
 it.each<[string, Partial<InternetCheck>]>([
-  ['יש ניתוקים בחיבור', { download: speed(50, 50, 4) }],
+  ['יש ניתוקים בחיבור', { download: speed(50, { successCount: 4 }) }],
   ['האינטרנט עובד, אבל ההעלאה איטית', { upload: speed(0.5) }],
   ['האינטרנט עובד, אבל ההורדה וההעלאה איטיות', { download: speed(1), upload: speed(0.5) }],
-  ['האינטרנט עובד, אבל המהירות לא יציבה', { download: speed(50, 10) }],
+  ['האינטרנט עובד, אבל המהירות לא יציבה', { download: speed(50, { unstable: true }) }],
   ['חלק מהבדיקות לא הושלמו', { upload: null }],
   ['האינטרנט שלך תקין, אבל נט המשפט לא מגיב כרגיל', { gateway: { ...good.gateway!, status: 'Down' } }],
 ])('says "%s"', (expected, change) => {

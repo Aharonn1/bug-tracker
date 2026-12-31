@@ -1,5 +1,5 @@
 import { colors } from '../styles/theme';
-import { isUnstable, type SpeedResult } from './measureSpeed';
+import type { SpeedResult } from './measureSpeed';
 
 // פירוש מעשי של המהירות הנמדדת, ביחס לתרחיש האמיתי שמטריד את המשתמשים -
 // הורדת קבצים כבדים ממערכות ממשלתיות כמו נט המשפט/ההוצאה לפועל. הספים
@@ -31,7 +31,7 @@ export function describeReliability(result: SpeedResult): string | null {
   if (failures > 0) {
     return `זוהו ניתוקים בבדיקה עצמה (${failures} מתוך ${result.totalAttempts} ניסיונות נכשלו) - יש סיכוי ממשי לניתוק גם באמצע העברה של קובץ גדול.`;
   }
-  if (isUnstable(result)) {
+  if (result.unstable) {
     return 'החיבור לא יציב: המהירות קופצת בין ניסיון לניסיון. ב-Wi-Fi כדאי להתקרב לנתב או לנסות כבל.';
   }
   return null;

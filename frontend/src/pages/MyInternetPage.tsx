@@ -18,10 +18,11 @@ const EXPLAIN: MetricExplain = {
   source: 'frontend',
   body: [
     'כל המידע כאן הוא על החיבור שממנו אתם גולשים ברגע זה. הבדיקה רצה לבד בכל כניסה למסך, ואפשר להריץ שוב בכפתור.',
-    'מהירות: הדפדפן מוריד ומעלה נתוני בדיקה, 5 פעמים לכל כיוון. בחיבור מהיר זה בערך 35MB, כדאי לזכור בחבילת סלולר.',
+    'מהירות: הדפדפן מוריד ומעלה נתוני בדיקה, 3 עד 5 פעמים לכל כיוון. בחיבור מהיר זה בערך 25MB, כדאי לזכור בחבילת סלולר.',
     'זמן תגובה: בודקים גם מול האתר שלנו וגם מול Google. אם רק אנחנו איטיים, הבעיה אצלנו ולא באינטרנט שלכם.',
   ],
   qa: [
+    { q: 'למה המספרים משתנים קצת מבדיקה לבדיקה?', a: 'כי הרשת משותפת לכל המשרד ולכל מה שרץ במחשב. הבדל של כמה Mbps הוא רגיל. "לא יציב" מופיע רק כשההאטה חוזרת לפחות פעמיים באותה בדיקה.' },
     { q: 'איך יודעים מי הספק?', a: 'לפי כתובת האינטרנט שממנה הגעתם. מי שעובד דרך שרת מרוחק או VPN יראה את הספק של השרת, ובטלפון תופיע חברת הסלולר.' },
     { q: 'זו המהירות שאני משלם עליה?', a: 'לא בהכרח. זו המהירות בפועל עד לאתר שלנו, אחרי ה-Wi-Fi והעומס במשרד. את החבילה שנקנתה רק הספק יודע.' },
     { q: 'התוצאות נשמרות?', a: 'כן, ל-30 יום: מהירות, זמן תגובה, ניתוקים ושם הספק, כדי לזהות בעיה שחוזרת. כתובת ה-IP לא נשמרת איתם. אם זמן התגובה גרוע מאוד או שיש ניתוקים, נרשמת אצלנו תקלה אוטומטית, כמו בבדיקה שרצה בכל כניסה לאתר.' },
@@ -81,11 +82,17 @@ const MyInternetPage: React.FC = () => {
     setUploadError(null);
 
     setStep('מזהה את החיבור ובודק זמן תגובה...');
-    const gatewayCheck = telemetryService.getNetMishpatStatus().catch(() => null);
-    const [who] = await Promise.all([telemetryService.getMyInternetProvider().catch(() => null), runProbe()]);
+    // כל כרטיס מתמלא ברגע שהתשובה שלו מגיעה, בלי לחכות לסוף הבדיקה
+    const show = async <T,>(answer: Promise<T>, set: (value: T | null) => void) => {
+      const value = await answer.catch(() => null);
+      if (!stopped()) set(value);
+    };
+    const others = Promise.all([
+      show(telemetryService.getNetMishpatStatus(), setGateway),
+      show(telemetryService.getMyOfficeInternet(), setOffice),
+    ]);
+    await Promise.all([show(telemetryService.getMyInternetProvider(), setIdentity), runProbe()]);
     if (stopped()) return;
-    setIdentity(who);
-    const officeCheck = telemetryService.getMyOfficeInternet().catch(() => null);
 
     // בזה אחר זה: יחד הן היו מאטות זו את זו
     setStep('בודק מהירות הורדה...');
@@ -111,13 +118,11 @@ const MyInternetPage: React.FC = () => {
     }
 
     setStep('מסיים את בדיקת נט המשפט...');
-    const [gatewayResult, officeNow] = await Promise.all([gatewayCheck, officeCheck]);
+    await others;
     if (stopped()) return;
-    setGateway(gatewayResult);
-    setOffice(officeNow);
     if (downloaded || uploaded) {
       // להיסטוריה בלבד: כישלון בשמירה לא משנה למשתמש כלום
-      telemetryService.saveSpeedCheck(downloaded?.avgMbps ?? null, uploaded?.avgMbps ?? null).catch(() => {});
+      telemetryService.saveSpeedCheck(downloaded?.mbps ?? null, uploaded?.mbps ?? null).catch(() => {});
     }
     setCheckedAt(new Date());
     setStep(null);

@@ -8,8 +8,12 @@ const DOWNLOAD_KB = 5 * 1024;
 const MONITOR_KB = 200;
 
 // כמה ניסיונות נפרדים ברצף, כי הורדה של תיק גדול יכולה להימשך שעות: כך רואים גם
-// ניתוקים וגם אם המהירות קופצת. לא במקביל, כי זה היה מנפח את המהירות
-const ATTEMPTS = 5;
+// ניתוקים וגם אם המהירות קופצת. לא במקביל, כי זה היה מנפח את המהירות.
+// חיבור יציב מסתיים אחרי MIN_ATTEMPTS. ממשיכים רק כשניסיון נכשל או יצא איטי מהאחרים
+const MIN_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 5;
+// חיבור מתחיל לאט ומאיץ. ההורדה הזו רק מאיצה אותו, והמהירות שלה לא נספרת
+const WARM_UP_KB = 1024;
 
 // בחיבור איטי עוצרים כאן ומחשבים מהירות לפי מה שכבר ירד. המתנה לקובץ השלם הייתה
 // מציגה כל חיבור מתחת ל-2.8Mbps כמנותק
@@ -25,10 +29,12 @@ const UPLOAD_TIMEOUT_MS = 15_000;
 export interface SpeedResult {
   successCount: number;
   totalAttempts: number;
-  // רק מהניסיונות שהצליחו - null אם אף ניסיון לא הצליח
-  avgMbps: number | null;
+  // האמצעית מבין הניסיונות שהצליחו, ולא הממוצע: האטה של חצי שנייה בניסיון אחד
+  // לא משנה אותה, ולכן שתי בדיקות ברצף נותנות מספר דומה. null = אף ניסיון לא הצליח
+  mbps: number | null;
   minMbps: number | null;
   maxMbps: number | null;
+  unstable: boolean;
 }
 
 const toMbps = (bytes: number, ms: number) => (bytes * 8) / (ms / 1000) / 1_000_000;
@@ -90,21 +96,43 @@ async function uploadOnce(content: string): Promise<number | null> {
   }
 }
 
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+const succeeded = (speeds: (number | null)[]) => speeds.filter((s): s is number => s !== null);
+
+function countDips(speeds: (number | null)[]): number {
+  const ok = succeeded(speeds);
+  return ok.length === 0 ? 0 : ok.filter((s) => s < median(ok) / 2).length;
+}
+
 function summarize(speeds: (number | null)[]): SpeedResult {
-  const ok = speeds.filter((s): s is number => s !== null);
+  const ok = succeeded(speeds);
   return {
     successCount: ok.length,
     totalAttempts: speeds.length,
-    avgMbps: ok.length ? ok.reduce((sum, s) => sum + s, 0) / ok.length : null,
+    mbps: ok.length ? median(ok) : null,
     minMbps: ok.length ? Math.min(...ok) : null,
     maxMbps: ok.length ? Math.max(...ok) : null,
+    // האטה אחת קורית גם בחיבור תקין. רק האטה שחוזרת היא חוסר יציבות
+    unstable: countDips(speeds) >= 2,
   };
 }
 
-export async function measureDownload(): Promise<SpeedResult> {
+async function repeat(attempt: () => Promise<number | null>): Promise<SpeedResult> {
   const speeds: (number | null)[] = [];
-  for (let i = 0; i < ATTEMPTS; i++) speeds.push(await downloadOnce(DOWNLOAD_KB));
+  while (speeds.length < MIN_ATTEMPTS || (speeds.length < MAX_ATTEMPTS && (speeds.includes(null) || countDips(speeds) > 0))) {
+    speeds.push(await attempt());
+  }
   return summarize(speeds);
+}
+
+export async function measureDownload(): Promise<SpeedResult> {
+  await downloadOnce(WARM_UP_KB);
+  return repeat(() => downloadOnce(DOWNLOAD_KB));
 }
 
 // מתחילים בחלק קטן ומגדילים רק אם הוא עלה מהר, כדי שחיבור איטי לא יחכה דקות
@@ -117,17 +145,11 @@ export async function measureUpload(): Promise<SpeedResult> {
   }
 
   const content = randomText(size);
-  const speeds: (number | null)[] = [];
-  for (let i = 0; i < ATTEMPTS; i++) {
+  return repeat(async () => {
     const ms = await uploadOnce(content);
-    speeds.push(ms === null ? null : toMbps(size, ms));
-  }
-  return summarize(speeds);
+    return ms === null ? null : toMbps(size, ms);
+  });
 }
-
-// הממוצע מסתיר קפיצות: 10, 10, 10, 10, 2 נראה כמו חיבור טוב
-export const isUnstable = ({ avgMbps, minMbps }: SpeedResult) =>
-  avgMbps !== null && minMbps !== null && minMbps < avgMbps / 2;
 
 // הערכת זמן העברה לקבצים גדולים לפי המהירות שנמדדה - עונה ישירות על "קובץ
 // של 3GB ייקח לי כמה זמן בערך", בלי להוריד בפועל 3GB בתוך הבדיקה עצמה
